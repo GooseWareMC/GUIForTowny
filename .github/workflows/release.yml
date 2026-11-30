@@ -1,0 +1,38 @@
+name: Release
+
+# Push a tag such as v1.2.3 to build the plugin and publish a GitHub release with the jar attached.
+# The tag must match the <version> in pom.xml.
+# Release notes are taken from .github/release-notes/<tag>.md if it exists, otherwise generated from the commits.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Check tag matches pom version
+        run: |
+          POM_VERSION=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout)
+          if [ "v$POM_VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match pom.xml version $POM_VERSION"
+            exit 1
+          fi
+      - name: Build
+        run: mvn -B package
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES_FILE=".github/release-notes/$GITHUB_REF_NAME.md"
+          if [ -f "$NOTES_FILE" ]; then NOTES=(--notes-file "$NOTES_FILE"); else NOTES=(--generate-notes); fi
+          gh release create "$GITHUB_REF_NAME" target/GUIForTowny-*.jar --title "$GITHUB_REF_NAME" "${NOTES[@]}"
