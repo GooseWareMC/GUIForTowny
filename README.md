@@ -1,27 +1,14 @@
-[Github](https://github.com/TownyAdvanced/TownyMenus) | [Discord](https://discord.gg/gnpVs5m)
+# GUI For Towny
 
-<!-- modrinth_exclude.start -->
-[![Build Status](https://ci.warriorrr.dev/job/TownyMenus/badge/icon)](https://ci.warriorrr.dev/job/TownyMenus/)
-<!-- modrinth_exclude.end -->
+## 🌍 Overview
+An easy-to-use set of inventory menus for Towny, so players can manage their towns and nations with a few clicks instead of commands.
 
-# TownyMenus
-An easy-to-use and accessible way for players to use Towny commands.
+🚧 This plugin is in early development, and is not yet ready for use on a server.
 
-## Requirements
-- [Towny](https://github.com/TownyAdvanced/Towny) version 0.101.2.5 or newer.
-- Paper 1.20.1 or newer.
+## 🙏 Credits
+Based on [TownyMenus](https://github.com/TownyAdvanced/TownyMenus) by Warriorrrr.
 
-## About
-TownyMenus is a plugin that adds lots of inventory menus that trivializes interfacing with Towny. Instead of having to scour through documentation, commands are just a mouseclick away.
+GUI For Towny is a separate project, and is not affiliated with or endorsed by TownyMenus or TownyAdvanced.
 
-Players can open the main menu using /townymenu or one of its aliases. The menu subcommand of many towny commands can also be used, such as /town menu to directly open the town menu.
-
-<!-- modrinth_exclude.start -->
-## Downloading
-The plugin can be downloaded from [Hangar](https://hangar.papermc.io/Warrior/TownyMenus), [Modrinth](https://modrinth.com/plugin/townymenus) or from the [latest release](https://github.com/TownyAdvanced/TownyMenus/releases).
-
-Development builds can be downloaded [here](https://ci.warriorrr.dev/job/TownyMenus/).
-
-## Compiling from source
-Build with `gradlew build` (Windows) or `./gradlew build` (Linux), requires Java 21.
-<!-- modrinth_exclude.end -->
+## 📜 Licence
+[GNU General Public License v3.0](LICENSE), the same licence as TownyMenus.
