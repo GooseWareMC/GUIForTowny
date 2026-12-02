@@ -1,0 +1,357 @@
+package io.github.goosewaremc.guifortowny.action;
+
+import com.palmergames.bukkit.towny.TownySettings;
+import com.palmergames.bukkit.towny.confirmations.Confirmation;
+import com.palmergames.bukkit.towny.confirmations.ConfirmationHandler;
+import com.palmergames.bukkit.towny.confirmations.event.ConfirmationSendEvent;
+import com.palmergames.bukkit.towny.event.NationSpawnEvent;
+import com.palmergames.bukkit.towny.event.TownSpawnEvent;
+import com.palmergames.bukkit.towny.event.TownyCommandResponseEvent;
+import com.palmergames.bukkit.towny.event.TownyCommandResponseFinishedEvent;
+import io.github.goosewaremc.guifortowny.GUIForTowny;
+import io.github.goosewaremc.guifortowny.ui.L;
+import io.github.goosewaremc.guifortowny.ui.Page;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import net.kyori.adventure.text.Component;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.logging.Level;
+
+/**
+ * Runs GUI actions as Towny commands and reports the outcome in the GUI.
+ *
+ * <ol>
+ *   <li>The command runs as the player. Towny's replies are shown in the GUI's result screen instead of chat
+ *       (Towny's reply event is cancelled), except for actions that close the GUI and chat messages, which go to
+ *       chat as if the player had typed the command.</li>
+ *   <li>If Towny asks for confirmation, a Confirm/Cancel dialog is shown and checking pauses until it's answered.</li>
+ *   <li>Towny's replies to the player are collected (TownyCommandResponseEvent). When Towny says the command has
+ *       finished (TownyCommandResponseFinishedEvent), the action's check reads Towny's data: if it passes, success
+ *       is shown; if it doesn't and Towny replied, Towny's own reply is shown as the reason it failed.</li>
+ *   <li>Some commands finish their work later (claims, bank transactions, confirmed actions); those send another
+ *       finished event when done. As a backstop the check is also repeated every check-interval-ticks until
+ *       check-timeout-seconds have passed.</li>
+ * </ol>
+ */
+public final class ActionRunner implements Listener {
+
+	private enum Outcome { SUCCESS, FAILED, SENT, CANCELLED }
+
+	private static final class Pending {
+		final Act act;
+		@Nullable ScheduledTask task;
+		int waitedTicks;
+		/** When (in waitedTicks) the check was first seen passing before Towny said it had finished; -1 if not yet. */
+		int passedAt = -1;
+		/** For a spawn: Towny fired its spawn event, so the spawn is going ahead. */
+		volatile boolean spawnApproved;
+		/** Which spinner frame the waiting screen shows. */
+		int spin;
+		volatile boolean confirming;
+		/** Towny's replies to the player while this action's commands ran. */
+		final List<Component> replies = new CopyOnWriteArrayList<>();
+		/** Set when Towny says a command (or its later work) finished. */
+		volatile boolean finished;
+		/**
+		 * True when Towny's data can't show whether the action worked: there's no check, or the check already
+		 * passed before the command ran (e.g. claiming a chunk the town already owns). Then Towny's reply is shown.
+		 */
+		final boolean unknown;
+
+		Pending(Act act, boolean unknown) {
+			this.act = act;
+			this.unknown = unknown;
+		}
+	}
+
+	private final GUIForTowny plugin;
+	private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
+
+	public ActionRunner(GUIForTowny plugin) {
+		this.plugin = plugin;
+	}
+
+	void run(Player player, Act act) {
+		cancel(player.getUniqueId());
+		Pending pd = new Pending(act, !act.spawn && (act.check == null || passes(act)));
+		pending.put(player.getUniqueId(), pd);
+
+		for (String command : act.commands())
+			player.performCommand(command.startsWith("towny:") ? command : "towny:" + command);
+
+		if (act.closeGui) {
+			player.closeDialog();
+			if (!pd.confirming)
+				pending.remove(player.getUniqueId(), pd);
+			return;
+		}
+
+		if (pd.confirming)
+			return; // the Confirm/Cancel dialog takes over; see onConfirmationSent
+
+		afterCommand(player, pd);
+	}
+
+	/** Runs once the command has been sent and any Towny confirmation has been accepted. */
+	private void afterCommand(Player player, Pending pd) {
+		if (pd.act.closeGui) {
+			pending.remove(player.getUniqueId(), pd);
+			player.closeDialog();
+			return;
+		}
+		if (decide(player, pd, false, true))
+			return;
+		showWaiting(player, pd);
+		if (pd.task == null) {
+			int interval = plugin.checkIntervalTicks();
+			pd.task = player.getScheduler().runAtFixedRate(plugin, t -> tick(player, pd, interval), null, interval, interval);
+		}
+	}
+
+	private void tick(Player player, Pending pd, int interval) {
+		if (pending.get(player.getUniqueId()) != pd || !player.isOnline()) {
+			stop(pd);
+			return;
+		}
+		if (ConfirmationHandler.hasConfirmation(player))
+			return; // the player is still deciding; don't count this time
+		if (pd.confirming)
+			pd.confirming = false; // answered in chat with /confirm, or timed out
+		pd.waitedTicks += interval;
+		// Give up at the timeout, or sooner for an action Towny finished without saying anything about.
+		boolean giveUp = pd.waitedTicks >= plugin.checkTimeoutTicks()
+			|| (pd.unknown && pd.finished && pd.replies.isEmpty() && pd.waitedTicks >= QUIET_TICKS);
+		if (!decide(player, pd, giveUp, false) && !pd.confirming && !ConfirmationHandler.hasConfirmation(player)) {
+			pd.spin++;
+			showWaiting(player, pd);
+		}
+	}
+
+	/** How long to wait for Towny's reply after it says a no-check action finished, before reporting "Done". */
+	private static final int QUIET_TICKS = 40;
+
+	/**
+	 * Shows the result if it's known. Success: the check passes (and didn't already pass beforehand). Otherwise,
+	 * once Towny has finished and replied, its reply is shown: as a failure, or as-is if the check can't tell.
+	 *
+	 * <p>Some work (claims, bank transactions...) changes Towny's data a moment before Towny says it's done. So unless
+	 * Towny has just said it finished, a passing check waits (spinner showing) for Towny to finish and reply, so that
+	 * Towny's own success message can be shown; after {@link #QUIET_TICKS} success is shown anyway.
+	 *
+	 * @param townyDone true when called because Towny's command (or its later work) has just finished
+	 * @return true if a result was shown
+	 */
+	private boolean decide(Player player, Pending pd, boolean giveUp, boolean townyDone) {
+		if (pd.confirming || ConfirmationHandler.hasConfirmation(player))
+			return false;
+		if (pd.act.spawn ? pd.spawnApproved : !pd.unknown && passes(pd.act)) {
+			if (pd.passedAt < 0)
+				pd.passedAt = pd.waitedTicks;
+			if (pd.act.spawn || townyDone || giveUp || pd.waitedTicks - pd.passedAt >= QUIET_TICKS) {
+				finish(player, pd, Outcome.SUCCESS);
+				return true;
+			}
+			return false;
+		}
+		if ((pd.finished && !pd.replies.isEmpty()) || giveUp) {
+			finish(player, pd, pd.unknown ? Outcome.SENT : Outcome.FAILED);
+			return true;
+		}
+		return false;
+	}
+
+	@EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+	public void onTownyReply(TownyCommandResponseEvent event) {
+		Pending pd = pending.get(event.getRecipient().getUniqueId());
+		if (pd == null || pd.confirming)
+			return;
+		pd.replies.add(event.getMessage());
+		// The result screen shows this reply, so don't also send it to chat.
+		if (!pd.act.closeGui && !pd.act.replyIsEcho)
+			event.setCancelled(true);
+	}
+
+	@EventHandler(priority = EventPriority.MONITOR)
+	public void onTownyFinished(TownyCommandResponseFinishedEvent event) {
+		Player player = event.getRecipient();
+		Pending pd = pending.get(player.getUniqueId());
+		if (pd == null)
+			return;
+		pd.finished = true;
+		// May arrive from Towny's async work; decide on the player's own thread, once the command call has returned.
+		player.getScheduler().run(plugin, t -> {
+			if (pending.get(player.getUniqueId()) != pd || pd.task == null)
+				return; // already decided, or still inside run() (which decides itself)
+			decide(player, pd, false, true);
+		}, null);
+	}
+
+	/** Towny fires its spawn events only once every check has passed; MONITOR, so no other plugin can still cancel it. */
+	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+	public void onTownSpawn(TownSpawnEvent event) {
+		spawnApproved(event.getPlayer());
+	}
+
+	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+	public void onNationSpawn(NationSpawnEvent event) {
+		spawnApproved(event.getPlayer());
+	}
+
+	private void spawnApproved(Player player) {
+		Pending pd = pending.get(player.getUniqueId());
+		if (pd == null || !pd.act.spawn)
+			return;
+		pd.spawnApproved = true;
+		// Towny may fire this off the player's thread (while finding a safe spot). If the command call has already
+		// returned, decide now; otherwise run() decides itself. A spawn with a cost waits for its Confirm instead.
+		player.getScheduler().run(plugin, t -> {
+			if (pending.get(player.getUniqueId()) != pd || pd.task == null)
+				return;
+			decide(player, pd, false, true);
+		}, null);
+	}
+
+	private boolean passes(Act act) {
+		try {
+			return act.check != null && act.check.getAsBoolean();
+		} catch (Exception e) {
+			plugin.getLogger().log(Level.FINE, "Result check threw", e);
+			return false;
+		}
+	}
+
+	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+	public void onConfirmationSent(ConfirmationSendEvent event) {
+		if (!(event.getSender() instanceof Player player))
+			return;
+		Pending pd = pending.get(player.getUniqueId());
+		if (pd == null)
+			return;
+		pd.confirming = true;
+		Confirmation confirmation = event.getConfirmation();
+		// Towny registers the confirmation just after this event, so show the dialog a tick later.
+		player.getScheduler().runDelayed(plugin, t -> showConfirm(player, pd, confirmation), null, 1);
+	}
+
+	private void showConfirm(Player player, Pending pd, Confirmation confirmation) {
+		if (pending.get(player.getUniqueId()) != pd || !ConfirmationHandler.hasConfirmation(player))
+			return;
+		Component question;
+		try {
+			question = confirmation.getTitle().component(player.locale());
+		} catch (Exception e) {
+			question = L.t("confirm.default", "Towny wants you to confirm this action.");
+		}
+		new Page(L.t("confirm.title", "<gold>Please confirm"))
+			.line(question)
+			// Run Towny's real /confirm and /cancel, so whatever Towny replies (e.g. "you can't afford this") is tracked.
+			.button(L.t("confirm.yes", "<green>Confirm"), (p, v) -> {
+				boolean ours = pending.get(p.getUniqueId()) == pd;
+				if (ours) {
+					pd.confirming = false;
+					pd.replies.clear();
+					pd.finished = false;
+				}
+				p.performCommand("towny:" + TownySettings.getConfirmCommand());
+				if (ours)
+					afterCommand(p, pd);
+			})
+			.button(L.t("confirm.no", "<red>Cancel"), (p, v) -> {
+				p.performCommand("towny:" + TownySettings.getCancelCommand());
+				if (pending.get(p.getUniqueId()) == pd)
+					finish(p, pd, Outcome.CANCELLED);
+			})
+			.open(player);
+	}
+
+	private static final String[] SPINNER = {"◐", "◓", "◑", "◒"};
+
+	private void showWaiting(Player player, Pending pd) {
+		new Page(L.t("wait.title", "<gold>Working…"))
+			.line(Component.text(SPINNER[pd.spin % SPINNER.length] + " ").append(L.t("wait.body", "Waiting for Towny to finish. This updates by itself.")))
+			.button(L.t("wait.stop", "Stop waiting"), (p, v) -> {
+				if (pending.get(p.getUniqueId()) == pd) {
+					pending.remove(p.getUniqueId(), pd);
+					stop(pd);
+				}
+				if (pd.act.back != null)
+					pd.act.back.run();
+			})
+			.open(player);
+	}
+
+	private void finish(Player player, Pending pd, Outcome outcome) {
+		pending.remove(player.getUniqueId(), pd);
+		stop(pd);
+		Act act = pd.act;
+		if (outcome == Outcome.SUCCESS && act.spawn) {
+			// The spawn is going ahead: get out of the way, and let Towny's messages (e.g. the warm-up) be seen in chat.
+			player.closeDialog();
+			for (Component reply : pd.replies)
+				player.sendMessage(reply);
+			return;
+		}
+		Page page = new Page(L.t("result.title", "<gold>Towny"));
+		switch (outcome) {
+			case SUCCESS -> {
+				// Towny's own reply says what happened; it no longer goes to chat, so show it here.
+				if (act.replyIsEcho || pd.replies.isEmpty())
+					page.line(Component.text("✔ ").append(act.ok != null ? act.ok : L.t("result.ok", "Done.")));
+				else
+					page.lines(pd.replies);
+			}
+			case SENT -> {
+				if (act.replyIsEcho || pd.replies.isEmpty())
+					page.line(Component.text("✔ ").append(act.ok != null ? act.ok : L.t("result.ok", "Done.")));
+				else
+					page.lines(pd.replies);
+			}
+			case CANCELLED -> page.line(L.t("result.cancelled", "Cancelled. Nothing was changed."));
+			case FAILED -> {
+				if (act.fail != null)
+					page.line(Component.text("✘ ").append(act.fail));
+				if (!pd.replies.isEmpty())
+					page.lines(pd.replies);
+				else if (act.fail == null)
+					page.line(L.t("result.fail.noreply", "✘ Towny didn't make the change, and didn't say why."));
+			}
+		}
+		Runnable next = outcome == Outcome.SUCCESS && act.then != null ? act.then : act.back;
+		if (next != null)
+			page.button(L.t("result.continue", "Continue"), (p, v) -> next.run());
+		page.open(player);
+	}
+
+	private static void stop(Pending pd) {
+		if (pd.task != null) {
+			pd.task.cancel();
+			pd.task = null;
+		}
+	}
+
+	private void cancel(UUID uuid) {
+		Pending old = pending.remove(uuid);
+		if (old != null)
+			stop(old);
+	}
+
+	public void cancelAll() {
+		pending.values().forEach(ActionRunner::stop);
+		pending.clear();
+	}
+
+	@EventHandler
+	public void onQuit(PlayerQuitEvent event) {
+		cancel(event.getPlayer().getUniqueId());
+	}
+}

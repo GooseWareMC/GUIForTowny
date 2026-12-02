@@ -1,0 +1,469 @@
+package io.github.goosewaremc.guifortowny.menu;
+
+import com.palmergames.bukkit.towny.TownyUniverse;
+import com.palmergames.bukkit.towny.object.Nation;
+import com.palmergames.bukkit.towny.object.Resident;
+import com.palmergames.bukkit.towny.object.Town;
+import io.github.goosewaremc.guifortowny.action.Act;
+import io.github.goosewaremc.guifortowny.ui.Forms;
+import io.github.goosewaremc.guifortowny.ui.L;
+import io.github.goosewaremc.guifortowny.ui.Page;
+import io.github.goosewaremc.guifortowny.ui.Pickers;
+import net.kyori.adventure.text.Component;
+import org.bukkit.entity.Player;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+
+import static io.github.goosewaremc.guifortowny.menu.CommandForm.Field;
+
+/** The /townyadmin command. Every button is hidden unless the player has the matching Towny admin node. */
+public final class AdminMenu {
+
+	private AdminMenu() {}
+
+	public static boolean canUse(Player player) {
+		return Tw.can(player, "townyadmin") || player.hasPermission("towny.admin");
+	}
+
+	private static boolean can(Player player, String node) {
+		return Tw.can(player, "townyadmin." + node) || player.hasPermission("towny.admin");
+	}
+
+	private static Component t(String key, String def, Object... pairs) {
+		return L.t("admin." + key, def, pairs);
+	}
+
+	public static void open(Player player, Runnable back) {
+		show(new Page(t("title", "<red>Towny admin")).back(back), player, () -> open(player, back));
+	}
+
+	/** Fills in and opens the admin overview on the given page (a normal screen, or the main view). */
+	public static void show(Page page, Player player, Runnable self) {
+		page.heading(t("title", "<red>Towny admin"));
+		if (!canUse(player)) {
+			page.line(t("notadmin", "<gray>You aren't a Towny admin, so there's nothing for you here."));
+			page.line(t("notadmin2", "<gray>These tools are for server staff with the towny.admin permission."));
+			page.open(player);
+			return;
+		}
+		page.line(t("body", "<gray>Admin actions run as /townyadmin. Towny's replies appear in chat."));
+		page.button(t("towns", "⌂ Towns"), (p, v) -> pickTown(p, self));
+		page.button(t("nations", "♛ Nations"), (p, v) -> pickNation(p, self));
+		page.button(t("residents", "☺ Residents"), (p, v) -> pickResident(p, self));
+		page.button(t("plot", "▦ The plot I'm on"), (p, v) -> plot(p, self));
+		page.button(t("set", "✎ Set mayor, capital, titles…"), (p, v) -> set(p, self));
+		page.button(t("server", "⚙ Server & data"), (p, v) -> server(p, self));
+		page.button(t("toggles", "⚙ Global toggles"), (p, v) -> toggles(p, self));
+		page.button(t("eco", "$ Economy"), can(player, "eco.depositall") || can(player, "eco.resetbanks") || can(player, "eco.info") || can(player, "eco.convert"), (p, v) -> eco(p, self));
+		page.button(t("perms", "⛏ Ranks & permission groups"), can(player, "townyperms"), (p, v) -> townyPerms(p, self));
+		page.open(player);
+	}
+
+	// ------------------------------------------------------------------ towns
+
+	private static void pickTown(Player player, Runnable back) {
+		Runnable self = () -> pickTown(player, back);
+		List<Pickers.Option> options = new ArrayList<>(Tw.townOptions(t -> true));
+		Pickers.pick(player, t("towns.title", "<red>Admin: towns"), can(player, "town.new")
+				? t("towns.new.hint", "<gray>Pick a town, or use ‘Type a name’. To create a town, pick “+ New town”.") : null,
+			withNew(options, can(player, "town.new")), 0, t("towns.type", "Town name"), back, (p, name) -> {
+				if (name.equals("+new")) {
+					CommandForm.open(p, t("town.new", "New town"), t("town.new.hint", "<gray>Created at your location."),
+						List.of(Field.word("name", t("f.townname", "Town name")), Field.word("mayor", t("f.mayor", "Mayor (player name)"))),
+						m -> "townyadmin town new " + m.get("name") + " " + m.get("mayor"), false, self);
+					return;
+				}
+				Town town = Tw.town(name);
+				if (town == null)
+					Forms.error(p, t("notfound", "Nothing called <name> was found.", "name", name), self);
+				else
+					town(p, town, self);
+			});
+	}
+
+	private static List<Pickers.Option> withNew(List<Pickers.Option> options, boolean allowNew) {
+		if (allowNew)
+			options.add(0, new Pickers.Option("+new", L.t("admin.new", "<green>+ New"), null));
+		return options;
+	}
+
+	private static void town(Player player, Town town, Runnable back) {
+		Runnable self = () -> town(player, town, back);
+		String base = "townyadmin town " + town.getName();
+		Page page = new Page(t("town.title", "<red>Admin: <name>", "name", town.getName())).back(back);
+		page.line(t("town.info", "Mayor <white><mayor></white> • <res> residents • <plots> plots • Nation <white><nation>",
+			"mayor", Tw.nameOr(town.getMayor(), "-"), "res", town.getNumResidents(), "plots", town.getNumTownBlocks(),
+			"nation", Tw.nameOr(town.getNationOrNull(), "-")));
+		page.button(t("town.view", "Open town page"), (p, v) -> TownMenu.open(p, town, self));
+		page.button(t("town.add", "Add residents"), can(player, "town.add"), (p, v) -> CommandForm.open(p, t("town.add", "Add residents"),
+			t("names.hint", "<gray>One or more player names, separated by spaces."),
+			List.of(Field.text("names", t("f.players", "Players"))), m -> base + " add " + m.get("names"), false, self));
+		page.button(t("town.kick", "Kick a resident"), can(player, "town.kick"), (p, v) -> Pickers.pick(p, t("town.kick", "Kick a resident"), null,
+			Tw.residentOptions(town.getResidents()), 0, null, self, (pl, name) -> Act.of(base + " kick " + name)
+				.check(() -> !town.hasResident(name)).ok(L.t("res.kick.ok", "<name> was removed from the town.", "name", name)).back(self).run(pl)));
+		page.button(t("rename", "Rename"), can(player, "town.rename"), (p, v) -> Forms.name(p, t("rename", "Rename"), null, t("f.newname", "New name"), self,
+			(pl, name) -> Act.of(base + " rename " + name).check(() -> name.equalsIgnoreCase(town.getName()))
+				.ok(L.t("setting.renamed", "Renamed to <name>.", "name", name)).back(() -> town(pl, town, back)).run(pl)));
+		page.button(t("town.set", "Set a value"), can(player, "town.set"), (p, v) -> setValue(p, base, List.of("board", "mayor", "homeblock", "spawn", "outpost", "perm",
+			"taxes", "plottax", "shoptax", "embassytax", "plotprice", "shopprice", "embassyprice", "spawncost", "name", "tag", "title",
+			"surname", "taxpercentcap", "foundingdate"), self));
+		page.button(t("town.toggle", "Town rules"), can(player, "town.toggle"), (p, v) -> {
+			List<Forms.Toggle> toggles = new ArrayList<>();
+			adminToggle(toggles, base, "pvp", L.t("town.toggle.pvp", "PvP"), town::isPVP);
+			adminToggle(toggles, base, "forcepvp", t("town.forcepvp", "Force PvP"), town::isAdminEnabledPVP);
+			adminToggle(toggles, base, "public", L.t("town.toggle.public", "Public"), town::isPublic);
+			adminToggle(toggles, base, "open", L.t("town.toggle.open", "Open"), town::isOpen);
+			adminToggle(toggles, base, "explosion", L.t("town.toggle.explosion", "Explosions"), town::isExplosion);
+			adminToggle(toggles, base, "fire", L.t("town.toggle.fire", "Fire spread"), town::isFire);
+			adminToggle(toggles, base, "mobs", L.t("town.toggle.mobs", "Hostile mobs"), town::hasMobs);
+			adminToggle(toggles, base, "taxpercent", L.t("town.toggle.taxpercent", "Tax is a percentage"), town::isTaxPercentage);
+			Forms.toggles(p, t("town.toggle", "Town rules"), null, toggles, self, null);
+			});
+		page.button(t("rank", "Give or take a rank"), can(player, "town.rank"), (p, v) -> CommandForm.open(p, t("rank", "Give or take a rank"),
+			t("rank.hint", "<gray>Action is add or remove."),
+			List.of(Field.word("action", t("f.action", "add / remove"), "add"), Field.word("res", t("f.resident", "Resident")),
+				Field.word("rank", t("f.rank", "Rank"))),
+			m -> base + " rank " + m.get("action") + " " + m.get("res") + " " + m.get("rank"), false, self));
+		page.button(t("deposit", "<green>$ Deposit"), can(player, "town.deposit"), (p, v) -> CommandForm.open(p, t("deposit", "<green>$ Deposit"), null,
+			List.of(Field.word("n", L.t("bank.amount", "Amount"))), m -> base + " deposit " + m.get("n"), false, self));
+		page.button(t("withdraw", "<red>$ Withdraw"), can(player, "town.withdraw"), (p, v) -> CommandForm.open(p, t("withdraw", "<red>$ Withdraw"), null,
+			List.of(Field.word("n", L.t("bank.amount", "Amount"))), m -> base + " withdraw " + m.get("n"), false, self));
+		page.button(L.t("bank.history", "$ Bank history"), can(player, "town.bankhistory"), (p, v) -> TownMenu.bankHistory(p, town, self));
+		addRemove(page, player, can(player, "town.outlaw"), t("outlaw", "Outlaw add / remove"), base + " outlaw", self);
+		addRemove(page, player, can(player, "town.trust"), t("trust", "Trusted player add / remove"), base + " trust", self);
+		addRemove(page, player, can(player, "town.trusttown"), t("trusttown", "Trusted town add / remove"), base + " trusttown", self);
+		page.button(t("town.invite", "Invite a player"), can(player, "town.invite"), (p, v) -> CommandForm.open(p, t("town.invite", "Invite a player"), null,
+			List.of(Field.word("name", t("f.player", "Player"))), m -> base + " invite " + m.get("name"), false, self));
+		CommandForm.button(page, Tw.spawnAt(town), can(player, "town.spawn"), base + " spawn", false, true, self);
+		page.button(t("town.outpost", "Teleport to an outpost"), can(player, "town.outpost"), (p, v) -> CommandForm.open(p, t("town.outpost", "Teleport to an outpost"), null,
+			List.of(Field.word("n", t("f.number", "Number"), "1")), m -> base + " outpost " + m.get("n"), false, self));
+		meta(page, player, can(player, "town.meta"), base, self);
+		page.button(t("town.level", "Set town level"), can(player, "town.settownlevel"), (p, v) -> CommandForm.open(p, t("town.level", "Set town level"),
+			t("level.hint", "<gray>Use 'unset' to go back to the automatic level."),
+			List.of(Field.word("n", t("f.level", "Level"))), m -> base + " settownlevel " + m.get("n"), false, self));
+		page.button(t("town.bought", "Set bought plots"), can(player, "town.giveboughtblocks"), (p, v) -> CommandForm.open(p, t("town.bought", "Set bought plots"), null,
+			List.of(Field.word("n", t("f.number", "Number"))), m -> base + " giveboughtblocks " + m.get("n"), false, self));
+		page.button(t("town.merge", "Merge a town into this one"), can(player, "town.merge"), (p, v) -> CommandForm.open(p, t("town.merge", "Merge a town into this one"), null,
+			List.of(Field.word("other", t("f.town", "Town"))), m -> base + " merge " + m.get("other"), true, self));
+		page.button(t("town.forcemerge", "Force-merge a town into this one"), can(player, "town.forcemerge"), (p, v) -> CommandForm.open(p, t("town.forcemerge", "Force-merge a town into this one"), null,
+			List.of(Field.word("other", t("f.town", "Town"))), m -> base + " forcemerge " + m.get("other"), true, self));
+		page.button(t("town.forsale", "<red>$ Put up for sale"), can(player, "town.forsale"), (p, v) -> CommandForm.open(p, t("town.forsale", "<red>$ Put up for sale"), null,
+			List.of(Field.word("n", L.t("town.forsale.price", "Price"))), m -> base + " forsale " + m.get("n"), false, self));
+		CommandForm.button(page, t("town.notforsale", "<green>$ Take off sale"), can(player, "town.notforsale"), base + " notforsale", false, false, self);
+		CommandForm.button(page, t("town.checkoutposts", "Check outposts"), can(player, "town.checkoutposts"), base + " checkoutposts", false, false, self);
+		CommandForm.button(page, t("town.delete", "<red>Delete town"), can(player, "town.delete"), base + " delete", true, false, back);
+		// Only when they apply.
+		if (town.isRuined() && can(player, "town.unruin"))
+			CommandForm.button(page, t("town.unruin", "<green>Restore from ruin"), base + " unruin", false, false, self);
+		if (town.hasNation() && can(player, "town.leavenation"))
+			CommandForm.button(page, t("town.leavenation", "<red>Remove from its nation"), base + " leavenation", true, false, self);
+		page.open(player);
+	}
+
+	// ------------------------------------------------------------------ nations
+
+	private static void pickNation(Player player, Runnable back) {
+		Runnable self = () -> pickNation(player, back);
+		List<Pickers.Option> options = new ArrayList<>(Tw.nationOptions(n -> true));
+		Pickers.pick(player, t("nations.title", "<red>Admin: nations"), null, withNew(options, can(player, "nation.new")), 0,
+			t("nations.type", "Nation name"), back, (p, name) -> {
+				if (name.equals("+new")) {
+					CommandForm.open(p, t("nation.new", "New nation"), null,
+						List.of(Field.word("name", t("f.nationname", "Nation name")), Field.word("capital", t("f.capital", "Capital town"))),
+						m -> "townyadmin nation new " + m.get("name") + " " + m.get("capital"), false, self);
+					return;
+				}
+				Nation nation = Tw.nation(name);
+				if (nation == null)
+					Forms.error(p, t("notfound", "Nothing called <name> was found.", "name", name), self);
+				else
+					nation(p, nation, self);
+			});
+	}
+
+	private static void nation(Player player, Nation nation, Runnable back) {
+		Runnable self = () -> nation(player, nation, back);
+		String base = "townyadmin nation " + nation.getName();
+		Page page = new Page(t("nation.title", "<red>Admin: <name>", "name", nation.getName())).back(back);
+		page.line(t("nation.info", "Leader <white><king></white> • Capital <white><capital></white> • <towns> towns",
+			"king", Tw.nameOr(nation.getKing(), "-"), "capital", Tw.nameOr(nation.getCapital(), "-"), "towns", nation.getNumTowns()));
+		page.button(t("nation.view", "Open nation page"), (p, v) -> NationMenu.open(p, nation, self));
+		page.button(t("nation.add", "Add towns"), can(player, "nation.add"), (p, v) -> CommandForm.open(p, t("nation.add", "Add towns"),
+			t("tnames.hint", "<gray>One or more town names, separated by spaces."),
+			List.of(Field.text("names", t("f.towns", "Towns"))), m -> base + " add " + m.get("names"), false, self));
+		page.button(t("nation.kick", "Remove a town"), can(player, "nation.kick"), (p, v) -> Pickers.pick(p, t("nation.kick", "Remove a town"), null,
+			Tw.townOptions(nation::hasTown), 0, null, self, (pl, name) -> Act.of(base + " kick " + name)
+				.check(() -> !nation.hasTown(name)).ok(L.t("nation.town.kick.ok", "<name> was removed from the nation.", "name", name)).back(self).run(pl)));
+		page.button(t("rename", "Rename"), can(player, "nation.rename"), (p, v) -> Forms.name(p, t("rename", "Rename"), null, t("f.newname", "New name"), self,
+			(pl, name) -> Act.of(base + " rename " + name).check(() -> name.equalsIgnoreCase(nation.getName()))
+				.ok(L.t("setting.renamed", "Renamed to <name>.", "name", name)).back(() -> nation(pl, nation, back)).run(pl)));
+		page.button(t("nation.set", "Set a value"), can(player, "nation.set"), (p, v) -> setValue(p, base, List.of("king", "leader", "capital", "board", "taxes", "name",
+			"spawn", "spawncost", "title", "surname", "tag", "mapcolor", "conqueredtax", "taxpercentcap", "foundingdate"), self));
+		page.button(t("nation.toggle", "Nation rules"), can(player, "nation.toggle"), (p, v) -> {
+			List<Forms.Toggle> toggles = new ArrayList<>();
+			adminToggle(toggles, base, "neutral", L.t("nation.toggle.neutral", "Peaceful"), nation::isNeutral);
+			adminToggle(toggles, base, "public", L.t("nation.toggle.public", "Public"), nation::isPublic);
+			adminToggle(toggles, base, "open", L.t("nation.toggle.open", "Open"), nation::isOpen);
+			adminToggle(toggles, base, "taxpercent", L.t("nation.toggle.taxpercent", "Tax is a percentage"), nation::isTaxPercentage);
+			Forms.toggles(p, t("nation.toggle", "Nation rules"), null, toggles, self, null);
+			});
+		page.button(t("rank", "Give or take a rank"), can(player, "nation.rank"), (p, v) -> CommandForm.open(p, t("rank", "Give or take a rank"),
+			t("rank.hint", "<gray>Action is add or remove."),
+			List.of(Field.word("action", t("f.action", "add / remove"), "add"), Field.word("res", t("f.resident", "Resident")),
+				Field.word("rank", t("f.rank", "Rank"))),
+			m -> base + " rank " + m.get("action") + " " + m.get("res") + " " + m.get("rank"), false, self));
+		addRemove(page, player, can(player, "nation.ally"), t("nation.ally", "Ally add / remove"), base + " ally", self);
+		addRemove(page, player, can(player, "nation.enemy"), t("nation.enemy", "Enemy add / remove"), base + " enemy", self);
+		addRemove(page, player, can(player, "nation.sanctiontown"), t("nation.sanction", "Sanctioned town add / remove"), base + " sanctiontown", self);
+		page.button(t("deposit", "<green>$ Deposit"), can(player, "nation.deposit"), (p, v) -> CommandForm.open(p, t("deposit", "<green>$ Deposit"), null,
+			List.of(Field.word("n", L.t("bank.amount", "Amount"))), m -> base + " deposit " + m.get("n"), false, self));
+		page.button(t("withdraw", "<red>$ Withdraw"), can(player, "nation.withdraw"), (p, v) -> CommandForm.open(p, t("withdraw", "<red>$ Withdraw"), null,
+			List.of(Field.word("n", L.t("bank.amount", "Amount"))), m -> base + " withdraw " + m.get("n"), false, self));
+		page.button(L.t("bank.history", "$ Bank history"), can(player, "nation.bankhistory"), (p, v) -> TownMenu.bankHistory(p, nation, self));
+		meta(page, player, can(player, "nation.meta"), base, self);
+		page.button(t("nation.level", "Set nation level"), can(player, "nation.setnationlevel"), (p, v) -> CommandForm.open(p, t("nation.level", "Set nation level"),
+			t("level.hint", "<gray>Use 'unset' to go back to the automatic level."),
+			List.of(Field.word("n", t("f.level", "Level"))), m -> base + " setnationlevel " + m.get("n"), false, self));
+		page.button(t("nation.transfer", "Move a town into this nation"), can(player, "nation.transfer"), (p, v) -> CommandForm.open(p, t("nation.transfer", "Move a town into this nation"), null,
+			List.of(Field.word("town", t("f.town", "Town"))), m -> base + " transfer " + m.get("town"), true, self));
+		page.button(t("nation.merge", "Merge a nation into this one"), can(player, "nation.merge"), (p, v) -> CommandForm.open(p, t("nation.merge", "Merge a nation into this one"), null,
+			List.of(Field.word("other", t("f.nation", "Nation"))), m -> base + " merge " + m.get("other"), true, self));
+		page.button(t("nation.forcemerge", "Force-merge a nation into this one"), can(player, "nation.forcemerge"), (p, v) -> CommandForm.open(p, t("nation.forcemerge", "Force-merge a nation into this one"), null,
+			List.of(Field.word("other", t("f.nation", "Nation"))), m -> base + " forcemerge " + m.get("other"), true, self));
+		CommandForm.button(page, t("nation.recheck", "Recheck towns"), can(player, "nation.recheck"), base + " recheck", false, false, self);
+		CommandForm.button(page, t("nation.delete", "<red>Delete nation"), can(player, "nation.delete"), base + " delete", true, false, back);
+		page.open(player);
+	}
+
+	// ------------------------------------------------------------------ residents
+
+	private static void pickResident(Player player, Runnable back) {
+		Runnable self = () -> pickResident(player, back);
+		Pickers.pick(player, t("residents.title", "<red>Admin: residents"), t("residents.hint", "<gray>Online players are listed; type any name for others."),
+			Tw.residentOptions(TownyUniverse.getInstance().getResidents().stream().filter(Tw::online).toList()), 0,
+			t("residents.type", "Resident name"), back, (p, name) -> {
+				Resident res = Tw.resident(name);
+				if (res == null)
+					Forms.error(p, t("notfound", "Nothing called <name> was found.", "name", name), self);
+				else
+					resident(p, res, self);
+			});
+	}
+
+	private static void resident(Player player, Resident res, Runnable back) {
+		Runnable self = () -> resident(player, res, back);
+		String base = "townyadmin resident " + res.getName();
+		Page page = new Page(t("res.title", "<red>Admin: <name>", "name", res.getName())).back(back);
+		page.button(t("res.view", "Open profile"), (p, v) -> ResidentMenu.open(p, res, self));
+		CommandForm.button(page, t("res.aboutclear", "Clear their 'about'"), can(player, "resident.about"), base + " about clear", false, false, self);
+		page.button(t("rename", "Rename"), can(player, "resident.rename"), (p, v) -> Forms.name(p, t("rename", "Rename"), null, t("f.newname", "New name"), self,
+			(pl, name) -> Act.of(base + " rename " + name).back(back).run(pl)));
+		boolean friend = can(player, "resident.friend");
+		addRemove(page, player, friend, t("res.friend", "Friend add / remove"), base + " friend", self);
+		page.button(t("res.friendlist", "Friend list (<n>)", "n", res.getFriends().size()), friend, (p, v) -> new Page(t("res.friendlist.title", "<gold><name>'s friends", "name", res.getName()))
+			.line(res.getFriends().isEmpty() ? t("res.friendlist.none", "<gray>No friends.")
+				: Component.text(res.getFriends().stream().map(Resident::getName).sorted(String.CASE_INSENSITIVE_ORDER).collect(java.util.stream.Collectors.joining(", "))))
+			.back(self).open(p));
+		CommandForm.button(page, t("res.friendclear", "Clear friends"), friend, base + " friend clear", true, false, self);
+		page.button(t("res.set", "Set last-online / registered"), can(player, "resident.set"), (p, v) -> CommandForm.open(p, t("res.set", "Set last-online / registered"),
+			t("res.set.hint", "<gray>Field is lastonline or registered; the value is a unix time in milliseconds."),
+			List.of(Field.word("field", t("f.field", "Field"), "lastonline"), Field.word("time", t("f.time", "Timestamp"))),
+			m -> base + " set " + m.get("field") + " " + m.get("time"), false, self));
+		meta(page, player, can(player, "resident.meta"), base, self);
+		CommandForm.button(page, t("res.delete", "<red>Delete resident"), can(player, "resident.delete"), base + " delete", true, false, back);
+		// Only when it applies.
+		if (res.isJailed() && can(player, "resident.unjail"))
+			page.button(t("res.unjail", "<green>Release from jail"), (p, v) -> Act.of(base + " unjail")
+				.check(() -> !res.isJailed()).ok(L.t("town.jail.free.ok", "<name> was released.", "name", res.getName())).back(self).run(p));
+		page.open(player);
+	}
+
+	// ------------------------------------------------------------------ plot, set, server, toggles, eco, perms
+
+	private static void plot(Player player, Runnable back) {
+		Runnable self = () -> plot(player, back);
+		Page page = new Page(t("plot.title", "<red>Admin: this plot")).back(back);
+		page.button(t("plot.claim", "Claim for a player"), can(player, "plot.claim"), (p, v) -> CommandForm.open(p, t("plot.claim", "Claim for a player"), null,
+			List.of(Field.word("name", t("f.player", "Player"))), m -> "townyadmin plot claim " + m.get("name"), false, self));
+		page.button(t("plot.claimedat", "When was it claimed?"), can(player, "plot.claimedat"), (p, v) -> {
+			com.palmergames.bukkit.towny.object.TownBlock tb = com.palmergames.bukkit.towny.object.WorldCoord.parseWorldCoord(p).getTownBlockOrNull();
+			new Page(t("plot.claimedat", "When was it claimed?"))
+				.line(tb == null ? t("plot.claimedat.wild", "<gray>You're standing in the wilderness.")
+					: tb.getClaimedAt() == 0 ? t("plot.claimedat.unknown", "<gray>Towny has no claim date for this plot.")
+					: t("plot.claimedat.when", "Claimed <white><date>", "date", Tw.date(tb.getClaimedAt())))
+				.back(self).open(p);
+			});
+		addRemove(page, player, can(player, "plot.trust"), t("trust", "Trusted player add / remove"), "townyadmin plot trust", self);
+		meta(page, player, can(player, "plot.meta"), "townyadmin plot", self);
+		page.button(t("tpplot", "Teleport to a plot"), can(player, "tpplot"), (p, v) -> CommandForm.open(p, t("tpplot", "Teleport to a plot"), null,
+			List.of(Field.word("world", t("f.world", "World"), p.getWorld().getName()), Field.word("x", Component.text("X")), Field.word("z", Component.text("Z"))),
+			m -> "townyadmin tpplot " + m.get("world") + " " + m.get("x") + " " + m.get("z"), false, self));
+		page.button(t("unclaim", "<red>Unclaim land around me"), can(player, "unclaim"), (p, v) -> CommandForm.open(p, t("unclaim", "<red>Unclaim land around me"),
+			t("unclaim.hint", "<gray>Radius in chunks; 0 for just this one."),
+			List.of(Field.word("r", t("f.radius", "Radius"), "0")),
+			m -> "townyadmin unclaim" + ("0".equals(m.get("r")) ? "" : " " + m.get("r")), true, self));
+		page.button(L.t("main.plot", "▦ This plot"), (p, v) -> PlotMenu.open(p, self));
+		page.open(player);
+	}
+
+	private static void set(Player player, Runnable back) {
+		Runnable self = () -> set(player, back);
+		Page page = new Page(t("set.title", "<red>Admin: set")).back(back);
+		page.button(t("set.mayor", "Town mayor"), can(player, "set.mayor"), (p, v) -> CommandForm.open(p, t("set.mayor", "Town mayor"),
+			t("set.mayor.hint", "<gray>Use 'npc' as the player to give the town a placeholder mayor."),
+			List.of(Field.word("town", t("f.town", "Town")), Field.word("res", t("f.player", "Player"))),
+			m -> "townyadmin set mayor " + m.get("town") + " " + m.get("res"), false, self));
+		page.button(t("set.capital", "Nation capital"), can(player, "set.capital"), (p, v) -> CommandForm.open(p, t("set.capital", "Nation capital"), null,
+			List.of(Field.word("town", t("f.town", "Town")), Field.optional("nation", t("f.nationopt", "Nation (optional)"))),
+			m -> "townyadmin set capital " + m.get("town") + " " + m.get("nation"), false, self));
+		page.button(t("set.title", "Resident title"), can(player, "set.title"), (p, v) -> CommandForm.open(p, t("set.title", "Resident title"), null,
+			List.of(Field.word("res", t("f.player", "Player")), new Field("text", t("f.text", "Text"), true, true, "")),
+			m -> "townyadmin set title " + m.get("res") + " " + m.get("text"), false, self));
+		page.button(t("set.surname", "Resident surname"), can(player, "set.surname"), (p, v) -> CommandForm.open(p, t("set.surname", "Resident surname"), null,
+			List.of(Field.word("res", t("f.player", "Player")), new Field("text", t("f.text", "Text"), true, true, "")),
+			m -> "townyadmin set surname " + m.get("res") + " " + m.get("text"), false, self));
+		page.button(t("set.founder", "Town founder"), can(player, "set.founder"), (p, v) -> CommandForm.open(p, t("set.founder", "Town founder"), null,
+			List.of(Field.word("town", t("f.town", "Town")), Field.word("name", t("f.founder", "Founder name"))),
+			m -> "townyadmin set founder " + m.get("town") + " " + m.get("name"), false, self));
+		page.button(t("set.nationzone", "Nation zone size override"), can(player, "set.nationzoneoverride"), (p, v) -> CommandForm.open(p, t("set.nationzone", "Nation zone size override"),
+			t("set.nationzone.hint", "<gray>0 removes the override."),
+			List.of(Field.word("town", t("f.town", "Town")), Field.word("size", t("f.size", "Size"), "0")),
+			m -> "townyadmin set nationzoneoverride " + m.get("town") + " " + m.get("size"), false, self));
+		page.button(t("set.plot", "Give land to a town"), can(player, "set.plot"), (p, v) -> CommandForm.open(p, t("set.plot", "Give land to a town"),
+			t("set.plot.hint", "<gray>Gives the chunk you're in to the town. Optionally add 'rect 3' or 'circle 3' to give an area."),
+			List.of(Field.word("town", t("f.town", "Town")), new Field("area", t("f.area", "Area (optional)"), true, true, "")),
+			m -> "townyadmin set plot " + m.get("town") + " " + m.get("area"), false, self));
+		page.open(player);
+	}
+
+	private static void server(Player player, Runnable back) {
+		Runnable self = () -> server(player, back);
+		Page page = new Page(t("server.title", "<red>Admin: server & data")).back(back);
+		page.button(t("reload", "Reload…"), can(player, "reload"), (p, v) -> Pickers.pick(p, t("reload", "Reload…"), null,
+			Tw.stringOptions(List.of("all", "config", "database", "lang", "perms", "townyperms")), 0, null, self,
+			(pl, what) -> Act.of("townyadmin reload " + what).back(self).run(pl)));
+		CommandForm.button(page, t("backup", "Make a backup"), can(player, "backup"), "townyadmin backup", false, false, self);
+		boolean db = can(player, "database");
+		CommandForm.button(page, t("db.save", "Save database"), db, "townyadmin database save", false, false, self);
+		CommandForm.button(page, t("db.load", "<red>Reload database from disk"), db, "townyadmin database load", true, false, self);
+		CommandForm.button(page, t("db.titles", "<red>Remove all titles & surnames"), db, "townyadmin database remove titles", true, false, self);
+		CommandForm.button(page, t("mysqldump", "Copy flatfile data to MySQL"), can(player, "mysqldump"), "townyadmin mysqldump", true, false, self);
+		CommandForm.button(page, t("newday", "<yellow>Run a new day now"), can(player, "newday"), "townyadmin newday", true, false, self);
+		CommandForm.button(page, t("newhour", "Run a new hour now"), can(player, "newhour"), "townyadmin newhour", true, false, self);
+		page.button(t("purge", "<red>Purge inactive residents"), can(player, "purge"), (p, v) -> CommandForm.open(p, t("purge", "<red>Purge inactive residents"),
+			t("purge.hint", "<gray>Optionally limit to 'townless' or a town name."),
+			List.of(Field.word("days", t("f.days", "Days inactive"), "60"), Field.optional("filter", t("f.filter", "townless / town (optional)"))),
+			m -> "townyadmin purge " + m.get("days") + " " + m.get("filter"), true, self));
+		page.button(t("givebonus", "Give bonus plots"), can(player, "givebonus"), (p, v) -> CommandForm.open(p, t("givebonus", "Give bonus plots"),
+			t("givebonus.hint", "<gray>To a town, or to a player's town."),
+			List.of(Field.word("who", t("f.townorplayer", "Town or player")), Field.word("n", t("f.number", "Number"))),
+			m -> "townyadmin givebonus " + m.get("who") + " " + m.get("n"), false, self));
+		page.button(t("checkperm", "Check a player's permission"), can(player, "checkperm"), (p, v) -> CommandForm.open(p, t("checkperm", "Check a player's permission"), null,
+			List.of(Field.word("name", t("f.player", "Player")), Field.word("node", t("f.node", "Permission node"))),
+			m -> "townyadmin checkperm " + m.get("name") + " " + m.get("node"), false, self));
+		CommandForm.button(page, t("checkoutposts", "Check all outposts"), can(player, "checkoutposts"), "townyadmin checkoutposts", false, false, self);
+		CommandForm.button(page, t("reset", "<dark_red>Reset Towny config"), can(player, "reset"), "townyadmin reset", true, false, self);
+		page.open(player);
+	}
+
+	private static void toggles(Player player, Runnable back) {
+		Runnable self = () -> toggles(player, back);
+		Page page = new Page(t("toggles.title", "<red>Admin: global toggles")).back(back);
+		page.line(t("toggles.hint", "<gray>Each button flips the setting. Towny says in chat what it is now."));
+		for (String word : List.of("wildernessuse", "regenerations", "neutral", "debug", "devmode", "townwithdraw", "nationwithdraw"))
+			CommandForm.button(page, t("toggle." + word, "Toggle " + word), can(player, "toggle." + word), "townyadmin toggle " + word, false, false, self);
+		page.button(t("toggle.npc", "Toggle NPC status of a resident"), can(player, "toggle.npc"), (p, v) -> CommandForm.open(p, t("toggle.npc", "Toggle NPC status of a resident"), null,
+			List.of(Field.word("res", t("f.resident", "Resident"))), m -> "townyadmin toggle npc " + m.get("res"), false, self));
+		page.open(player);
+	}
+
+	private static void eco(Player player, Runnable back) {
+		Runnable self = () -> eco(player, back);
+		Page page = new Page(t("eco.title", "<red>Admin: economy")).back(back);
+		for (String what : List.of("depositall", "depositalltowns", "depositallnations"))
+			page.button(t("eco." + what, switch (what) {
+				case "depositall" -> "$ Pay every town & nation";
+				case "depositalltowns" -> "$ Pay every town";
+				default -> "$ Pay every nation";
+			}), can(player, "eco." + what), (p, v) -> CommandForm.open(p, t("eco." + what, what), null,
+				List.of(Field.word("n", L.t("bank.amount", "Amount"))), m -> "townyadmin eco " + what + " " + m.get("n"), true, self));
+		page.button(t("eco.resetbanks", "<red>Reset all banks"), can(player, "eco.resetbanks"), (p, v) -> CommandForm.open(p, t("eco.resetbanks", "<red>Reset all banks"),
+			t("eco.resetbanks.hint", "<gray>Optionally the amount to reset them to."),
+			List.of(Field.optional("n", t("f.amountopt", "Amount (optional)"))), m -> "townyadmin eco resetbanks " + m.get("n"), true, self));
+		page.button(t("eco.info", "Account info"), can(player, "eco.info"), (p, v) -> CommandForm.open(p, t("eco.info", "Account info"),
+			t("eco.info.hint", "<gray>Type is town, nation, resident or serveraccount."),
+			List.of(Field.word("type", t("f.type", "Type"), "town"), Field.optional("name", t("f.nameopt", "Name (optional)"))),
+			m -> "townyadmin eco info " + m.get("type") + " " + m.get("name"), false, self));
+		page.button(t("eco.convert", "Convert economy"), can(player, "eco.convert"), (p, v) -> CommandForm.open(p, t("eco.convert", "Convert economy"),
+			t("eco.convert.hint", "<gray>'modern', or the name of the economy plugin to move to."),
+			List.of(Field.word("to", t("f.target", "Target"), "modern")), m -> "townyadmin eco convert " + m.get("to"), true, self));
+		page.open(player);
+	}
+
+	private static void townyPerms(Player player, Runnable back) {
+		Runnable self = () -> townyPerms(player, back);
+		Page page = new Page(t("tp.title", "<red>Admin: ranks & groups")).back(back);
+		page.button(t("tp.groups", "Permission groups"), (p, v) -> Pickers.pick(p, t("tp.groups", "Permission groups"),
+			t("tp.groups.hint", "<gray>Click a group to see its permission nodes."),
+			Tw.stringOptions(com.palmergames.bukkit.towny.permissions.TownyPerms.getGroupList().stream().sorted().toList()), 0, null, self,
+			(pl, group) -> {
+				List<String> nodes = com.palmergames.bukkit.towny.permissions.TownyPerms.getPermsOfGroup(group);
+				Page nodesPage = new Page(t("tp.group.title", "<gold>Group: <name>", "name", group)).back(self);
+				if (nodes == null || nodes.isEmpty())
+					nodesPage.line(t("tp.group.none", "<gray>This group has no nodes."));
+				else
+					nodes.forEach(n -> nodesPage.line(Component.text("• " + n)));
+				nodesPage.open(pl);
+			}));
+		page.button(t("tp.node", "Add / remove a node in a group"), (p, v) -> CommandForm.open(p, t("tp.node", "Add / remove a node in a group"),
+			t("tp.node.hint", "<gray>Action is addperm or removeperm."),
+			List.of(Field.word("g", t("f.group", "Group")), Field.word("action", t("f.action2", "addperm / removeperm"), "addperm"),
+				Field.word("node", t("f.node", "Permission node"))),
+			m -> "townyadmin townyperms group " + m.get("g") + " " + m.get("action") + " " + m.get("node"), false, self));
+		for (String kind : List.of("townrank", "nationrank"))
+			page.button(t("tp." + kind, kind.equals("townrank") ? "Town ranks: add / remove / rename" : "Nation ranks: add / remove / rename"),
+				(p, v) -> CommandForm.open(p, t("tp." + kind, kind),
+					t("tp.rank.hint", "<gray>Action is addrank, removerank or renamerank (renamerank needs the new name too)."),
+					List.of(Field.word("action", t("f.action3", "addrank / removerank / renamerank"), "addrank"), Field.word("rank", t("f.rank", "Rank")),
+						Field.optional("newname", t("f.newnameopt", "New name (renamerank only)"))),
+					m -> "townyadmin townyperms " + kind + " " + m.get("action") + " " + m.get("rank") + " " + m.get("newname"), false, self));
+		page.open(player);
+	}
+
+	// ------------------------------------------------------------------ shared bits
+
+	private static void adminToggle(List<Forms.Toggle> list, String base, String word, Component label, BooleanSupplier state) {
+		list.add(new Forms.Toggle(label, state, on -> base + " toggle " + word + (on ? " on" : " off")));
+	}
+
+	private static void setValue(Player player, String base, List<String> keys, Runnable back) {
+		Pickers.pick(player, t("setvalue", "Set a value"), t("setvalue.hint", "<gray>Pick what to change."), Tw.stringOptions(keys), 0, null, back,
+			(p, key) -> CommandForm.open(p, t("setvalue.title", "Set <key>", "key", key),
+				t("setvalue.body", "<gray>Leave empty for settings that use where you're standing (spawn, homeblock…)."),
+				List.of(new Field("value", t("f.value", "Value"), true, true, "")),
+				m -> base + " set " + key + " " + m.get("value"), false, back));
+	}
+
+	private static void addRemove(Page page, Player player, boolean enabled, Component label, String base, Runnable back) {
+		page.button(label, enabled, (p, v) -> CommandForm.open(p, label, t("addremove.hint", "<gray>Action is add or remove."),
+			List.of(Field.word("action", t("f.action", "add / remove"), "add"), Field.word("name", t("f.name", "Name"))),
+			m -> base + " " + m.get("action") + " " + m.get("name"), false, back));
+	}
+
+	private static void meta(Page page, Player player, boolean enabled, String base, Runnable back) {
+		page.button(t("meta", "Metadata"), enabled, (p, v) -> {
+			Page meta = new Page(t("meta", "Metadata")).back(back);
+			CommandForm.button(meta, t("meta.show", "Show metadata"), base + " meta", false, false, back);
+			meta.button(t("meta.set", "Set a value"), (pl, vv) -> CommandForm.open(pl, t("meta.set", "Set a value"), null,
+				List.of(Field.word("key", t("f.key", "Key")), Field.text("value", t("f.value", "Value"))),
+				m -> base + " meta set " + m.get("key") + " " + m.get("value"), false, back));
+			meta.button(t("meta.addremove", "Add / remove a key"), (pl, vv) -> CommandForm.open(pl, t("meta.addremove", "Add / remove a key"),
+				t("addremove.hint", "<gray>Action is add or remove."),
+				List.of(Field.word("action", t("f.action", "add / remove"), "add"), Field.word("key", t("f.key", "Key"))),
+				m -> base + " meta " + m.get("action") + " " + m.get("key"), false, back));
+			meta.open(p);
+		});
+	}
+}
