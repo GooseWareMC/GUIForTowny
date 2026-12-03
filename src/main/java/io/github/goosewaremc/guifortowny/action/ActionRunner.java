@@ -5,8 +5,9 @@ import com.palmergames.bukkit.towny.confirmations.ConfirmationHandler;
 import com.palmergames.bukkit.towny.confirmations.event.ConfirmationSendEvent;
 import com.palmergames.bukkit.towny.event.NationSpawnEvent;
 import com.palmergames.bukkit.towny.event.TownSpawnEvent;
-import com.palmergames.bukkit.towny.event.TownyCommandResponseEvent;
-import com.palmergames.bukkit.towny.event.TownyCommandResponseFinishedEvent;
+import com.palmergames.bukkit.towny.event.TownyEndOfCommandProcessingEvent;
+import com.palmergames.bukkit.towny.event.TownyMessageEvent;
+import com.palmergames.bukkit.towny.utils.GUIHelper;
 import io.github.goosewaremc.guifortowny.GUIForTowny;
 import io.github.goosewaremc.guifortowny.ui.Forms;
 import io.github.goosewaremc.guifortowny.ui.L;
@@ -41,8 +42,10 @@ import java.util.logging.Level;
  *       until Confirm. Then Towny's confirmation is accepted a tick later (no chat prompt, no Towny timer). If Towny
  *       asks about something the GUI didn't expect, its request is dropped unanswered and the GUI asks instead,
  *       sending the command again on Confirm.</li>
- *   <li>Towny's replies to the player are collected (TownyCommandResponseEvent). When Towny says the command has
- *       finished (TownyCommandResponseFinishedEvent), the action's check reads Towny's data: if it passes, success
+ *   <li>A player is registered with Towny as using the GUI (GUIHelper) when they first run an action, and
+ *       unregistered when they quit. Towny only sends its reply and finished events for registered players.</li>
+ *   <li>Towny's replies to the player are collected (TownyMessageEvent). When Towny says the command has
+ *       finished (TownyEndOfCommandProcessingEvent), the action's check reads Towny's data: if it passes, success
  *       is shown; if it doesn't and Towny replied, Towny's own reply is shown as the reason it failed.</li>
  *   <li>Some commands finish their work later (claims, bank transactions, confirmed actions); those send another
  *       finished event when done. As a backstop the check is also repeated every check-interval-ticks until
@@ -130,6 +133,8 @@ public final class ActionRunner implements Listener {
 		Pending pd = new Pending(act, !act.spawn && (act.check == null || alreadyDone), alreadyDone);
 		pd.asked = confirmedNow.contains(player.getUniqueId());
 		pending.put(player.getUniqueId(), pd);
+		// Towny only reports replies and the end of command processing for players using a GUI.
+		GUIHelper.registerPlayerUsingGUI(player);
 
 		for (String command : act.commands())
 			player.performCommand(command.startsWith("towny:") ? command : "towny:" + command);
@@ -222,7 +227,7 @@ public final class ActionRunner implements Listener {
 	}
 
 	@EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-	public void onTownyReply(TownyCommandResponseEvent event) {
+	public void onTownyReply(TownyMessageEvent event) {
 		Pending pd = pending.get(event.getRecipient().getUniqueId());
 		if (pd == null)
 			return;
@@ -245,7 +250,7 @@ public final class ActionRunner implements Listener {
 	}
 
 	@EventHandler(priority = EventPriority.MONITOR)
-	public void onTownyFinished(TownyCommandResponseFinishedEvent event) {
+	public void onTownyFinished(TownyEndOfCommandProcessingEvent event) {
 		Player player = event.getRecipient();
 		Pending pd = pending.get(player.getUniqueId());
 		if (pd == null)
@@ -428,10 +433,13 @@ public final class ActionRunner implements Listener {
 	public void cancelAll() {
 		pending.values().forEach(ActionRunner::stop);
 		pending.clear();
+		for (Player player : plugin.getServer().getOnlinePlayers())
+			GUIHelper.unregisterPlayerUsingGUI(player);
 	}
 
 	@EventHandler
 	public void onQuit(PlayerQuitEvent event) {
 		cancel(event.getPlayer().getUniqueId());
+		GUIHelper.unregisterPlayerUsingGUI(event.getPlayer());
 	}
 }

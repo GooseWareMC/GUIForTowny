@@ -18,7 +18,7 @@ public final class GUIForTowny extends JavaPlugin {
 	public void onEnable() {
 		instance = this;
 		try {
-			Class.forName("com.palmergames.bukkit.towny.event.TownyCommandResponseEvent");
+			Class.forName("com.palmergames.bukkit.towny.utils.GUIHelper");
 		} catch (ClassNotFoundException e) {
 			getLogger().severe("GUIForTowny needs Towny 0.103.4.0 or newer. Disabling.");
 			getServer().getPluginManager().disablePlugin(this);
