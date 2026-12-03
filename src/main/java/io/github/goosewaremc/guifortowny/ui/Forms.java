@@ -1,9 +1,12 @@
 package io.github.goosewaremc.guifortowny.ui;
 
+import io.github.goosewaremc.guifortowny.GUIForTowny;
+
 import io.github.goosewaremc.guifortowny.action.Act;
 import io.papermc.paper.registry.data.dialog.input.DialogInput;
 import io.papermc.paper.registry.data.dialog.input.TextDialogInput;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
@@ -74,21 +77,26 @@ public final class Forms {
 		return value == null ? null : value.doubleValue();
 	}
 
-	/** A yes/no question for actions that Towny itself doesn't ask about but which are hard to undo. */
+	/**
+	 * Confirm / Cancel, before anything is sent to Towny. Confirm runs {@code yes}; if Towny then asks for
+	 * confirmation of what it sent, the GUI accepts it for the player. Cancel just goes back.
+	 */
 	public static void confirm(Player player, Component title, Component question, Runnable back, Runnable yes) {
+		confirm(player, title, List.of(question), back, yes);
+	}
+
+	public static void confirm(Player player, Component title, List<Component> lines, Runnable back, Runnable yes) {
 		new Page(title)
-			.line(question)
-			.button(L.t("ui.yes", "<red>Yes, do it"), (p, v) -> yes.run())
-			.back(back)
+			.lines(lines)
+			.button(L.t("confirm.yes", "<green>Confirm"), (p, v) -> GUIForTowny.get().runner().confirmed(p, yes))
+			.button(L.t("confirm.no", "<red>Cancel"), (p, v) -> back.run())
 			.open(player);
 	}
 
+	/** Shows the problem at the bottom of the screen the player goes back to (usually the form, to try again). */
 	public static void error(Player player, Component message, Runnable back) {
-		new Page(L.t("ui.error.title", "<red>Invalid entry"))
-			.line(message)
-			.button(L.t("ui.ok", "OK"), (p, v) -> back.run())
-			.back(back)
-			.open(player);
+		Page.notice(player, List.of(Component.text("✘ ", NamedTextColor.RED).append(message.colorIfAbsent(NamedTextColor.RED))));
+		back.run();
 	}
 
 	/** One on/off setting: its label, how to read it from Towny, and the command that sets it. */

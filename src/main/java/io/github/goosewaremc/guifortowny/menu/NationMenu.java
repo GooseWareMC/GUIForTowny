@@ -63,6 +63,7 @@ public final class NationMenu {
 			(p, v) -> Forms.name(p, L.t("nonation.new.title", "Create a nation"),
 				L.t("nonation.new.body", "<gray>Your town becomes the capital."), L.t("nonation.new.label", "Nation name"), self,
 				(pl, name) -> Act.of("nation new " + name)
+					.confirm(Tw.eco() ? L.t("nation.new.confirm", "Found the nation <name>? It costs <price>.", "name", name, "price", Tw.money(TownySettings.getNewNationPrice())) : null)
 					.check(() -> Tw.sameName(res.getNationOrNull(), name))
 					.ok(L.t("nonation.new.ok", "The Nation of <name> has been created.", "name", name))
 					.back(self).then(toMyNation).run(pl)));
@@ -128,7 +129,7 @@ public final class NationMenu {
 				L.t("town.say.label", "Message"), "", 256, false, self, (pl, msg) -> {
 					String text = Args.text(msg);
 					if (text.isEmpty()) self.run();
-					else Act.of("nation say " + text).replyIsEcho().ok(L.t("say.sent", "Message sent.")).back(self).run(pl);
+					else Act.of("nation say " + text).replyIsEcho().ok(L.t("nation.say.sent", "Nation message sent.")).back(self).run(pl);
 				}));
 
 			page.button(L.t("nation.bank", "$ Bank"), (p, v) -> bank(p, nation, self));
@@ -156,20 +157,23 @@ public final class NationMenu {
 
 			page.button(L.t("nation.merge", "<green>⚭ Merge other nation in"), Tw.can(player, "nation.merge"), (p, v) -> Pickers.pick(p, L.t("nation.merge", "Merge other nation in"),
 				L.t("nation.merge.hint", "<gray>The other nation's leader has to accept."), Tw.nationOptions(n -> !n.equals(nation)), 0, null, self,
-				(pl, name) -> Act.of("nation merge " + name).back(self).run(pl)));
+				(pl, name) -> Act.of("nation merge " + name)
+					.confirm(L.t("nation.merge.confirm", "Merge <name> into your nation? Its leader will be asked to accept.", "name", name)).back(self).run(pl)));
 			// Last: the leader can delete the nation; another town's mayor can take their town out of it.
 			if (!nation.isKing(res) && myTown != null && res.isMayor() && !nation.isCapital(myTown))
 				page.button(L.t("nation.leave", "<red>Leave the nation"), Tw.can(player, "nation.leave"), (p, v) -> Act.of("nation leave")
+					.confirm(L.t("nation.leave.confirm", "Take your town out of <name>?", "name", nation.getName()))
 					.check(() -> !myTown.hasNation()).ok(L.t("nation.leave.ok", "Your town left <name>.", "name", nation.getName()))
 					.back(self).then(() -> Hub.open(p)).run(p));
 			else
 				page.button(L.t("nation.delete", "<red>Delete nation"), nation.isKing(res) && Tw.can(player, "nation.delete"), (p, v) -> Act.of("nation delete")
+					.confirm(L.t("nation.delete.confirm", "<red><bold>You are about to disband your nation, <name>.</bold></red> Every town in it, yours included, will be left without a nation, and its alliances and enemies are gone.", "name", nation.getName()))
 					.check(() -> !TownyUniverse.getInstance().hasNation(nation.getUUID())).ok(L.t("nation.delete.ok", "<name> has been disbanded.", "name", nation.getName()))
 					.back(self).then(() -> Hub.open(p)).run(p));
 		} else {
-			page.button(L.t("nation.towns", "⌂ Towns (<n>)", "n", nation.getNumTowns()), Tw.can(player, "nation.townlist"), (p, v) -> towns(p, nation, self));
-			page.button(L.t("nation.relbtn", "⚔ Allies & enemies"), (p, v) -> relations(p, nation, false, self));
 			page.button(Tw.spawnAt(nation), (p, v) -> Tw.spawn(p, "nation spawn " + nation.getName(), self).run(p));
+			page.button(L.t("bank.baltop", "$ Richest members"), Tw.eco() && Tw.can(player, "nation.baltop"),
+				(p, v) -> TownMenu.baltop(p, nation.getName(), nation::getResidents, self));
 			if (myTown != null && res.isMayor() && !myTown.hasNation() && nation.isOpen() && Tw.can(player, "nation.join"))
 				page.button(L.t("nation.join", "<green>Join this nation"), (p, v) -> Act.of("nation join " + nation.getName())
 					.check(() -> nation.hasTown(myTown)).ok(L.t("nonation.join.ok", "Your town joined <name>.", "name", nation.getName()))
@@ -288,6 +292,7 @@ public final class NationMenu {
 		Setting.number(page, player, "nation.set.taxpercentcap", L.t("nation.set.taxcap", "Max % tax"), nation::getMaxPercentTaxAmount, false, "nation set taxpercentcap", self);
 		page.button(L.t("nation.set.capital", "Change capital"), Tw.can(player, "nation.set.capital"), (p, v) -> Pickers.pick(p, L.t("nation.set.capital", "Change capital"), null,
 			Tw.townOptions(t -> nation.hasTown(t) && !nation.isCapital(t)), 0, null, self, (pl, name) -> Act.of("nation set capital " + name)
+				.confirm(L.t("nation.capital.confirm", "Make <name> the capital? Its mayor will lead the nation.", "name", name))
 				.check(() -> Tw.sameName(nation.getCapital(), name))
 				.ok(L.t("nation.set.capital.ok", "<name> is now the capital.", "name", name)).back(self).run(pl)));
 		page.button(L.t("nation.set.spawn", "Set nation spawn here"), Tw.can(player, "nation.set.spawn"), (p, v) -> Act.of("nation set spawn").back(self).run(p));

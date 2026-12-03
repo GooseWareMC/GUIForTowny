@@ -19,10 +19,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** The /towny command's buttons (prices, time, version, block lists, chat spy), shown on the This World screen. */
+/** The /towny command's buttons (prices, time, version, block lists) for the world screen, and chat spy for the admin screen. */
 public final class InfoMenu {
 
 	private InfoMenu() {}
@@ -39,24 +40,24 @@ public final class InfoMenu {
 		page.button(L.t("info.version", "ⓘ Towny version"), Tw.can(player, "towny.version"), (p, v) -> Act.of("towny version").back(self).run(p));
 	}
 
-	/** The block and item lists for a world; as with /towny switches and so on, Towny has to be on there. */
-	public static void lists(Page page, @Nullable TownyWorld world, Runnable self) {
-		page.button(L.t("info.lists", "☰ Block & item lists"), world != null && world.isUsingTowny(), (p, v) -> lists(p, world, self));
-	}
-
-	public static void spy(Page page, Player player, Runnable self) {
-		page.button(L.t("info.spy", "◉ Chat spy on/off"), player.hasPermission("towny.chat.spy"), (p, v) -> Act.of("towny spy").back(self).run(p));
+	/**
+	 * The blocks, entities and items lists for a world; as with /towny switches and so on, Towny has to be on there.
+	 * The world's screen adds its wilderness lists: {@code wilds} takes the place of /towny wildsblocks, {@code more}
+	 * goes last. Each is given the lists page and a way back to it.
+	 */
+	public static void lists(Page page, @Nullable TownyWorld world, Runnable self, BiConsumer<Page, Runnable> wilds, BiConsumer<Page, Runnable> more) {
+		page.button(L.t("info.lists", "☰ Blocks/Entities/Items"), world != null && world.isUsingTowny(), (p, v) -> lists(p, world, self, wilds, more));
 	}
 
 	// ------------------------------------------------------------------ block & item lists, as text
 
-	private static void lists(Player player, TownyWorld world, Runnable back) {
-		Runnable self = () -> lists(player, world, back);
+	private static void lists(Player player, TownyWorld world, Runnable back, BiConsumer<Page, Runnable> wilds, BiConsumer<Page, Runnable> more) {
+		Runnable self = () -> lists(player, world, back, wilds, more);
 		if (!world.isUsingTowny()) {
 			back.run();
 			return;
 		}
-		new Page(L.t("info.lists.title", "<gold>Block & item lists"))
+		Page page = new Page(L.t("info.lists.title", "<gold>Blocks/Entities/Items"))
 			.line(L.t("info.lists.body", "<gray>What Towny's settings allow in <world>.", "world", world.getName()))
 			.button(L.t("info.switches", "Switch blocks"), (p, v) -> byType(p, L.t("info.switches", "Switch blocks"),
 				L.t("info.switches.body", "<gray>Blocks that need the switch permission, by plot type."), TownBlockData::getSwitchIds, false, self))
@@ -64,14 +65,13 @@ public final class InfoMenu {
 				L.t("info.itemuse.body", "<gray>Items that need the item-use permission, by plot type."), TownBlockData::getItemUseIds, false, self))
 			.button(L.t("info.allowed", "Allowed blocks"), (p, v) -> byType(p, L.t("info.allowed", "Allowed blocks"),
 				L.t("info.allowed.body", "<gray>Blocks that may be placed or broken, by plot type."), TownBlockData::getAllowedBlocks, true, self))
-			.button(L.t("info.wilds", "Wilds blocks"), (p, v) -> plain(p, L.t("info.wilds", "Wilds blocks"),
-				L.t("info.wilds.body", "<gray>Blocks anyone may break in the wilderness of <world>.", "world", world.getName()),
-				world.getUnclaimedZoneIgnoreMaterials(), self))
-			.button(L.t("info.plotclear", "Plot-clear blocks"), (p, v) -> plain(p, L.t("info.plotclear", "Plot-clear blocks"),
-				L.t("info.plotclear.body", "<gray>Blocks removed when a plot is cleared in <world>.", "world", world.getName()),
-				world.getPlotManagementMayorDelete(), self))
-			.back(back)
-			.open(player);
+			.back(back);
+		wilds.accept(page, self);
+		page.button(L.t("info.plotclear", "Plot-clear blocks"), (p, v) -> plain(p, L.t("info.plotclear", "Plot-clear blocks"),
+			L.t("info.plotclear.body", "<gray>Blocks removed when a plot is cleared in <world>.", "world", world.getName()),
+			world.getPlotManagementMayorDelete(), self));
+		more.accept(page, self);
+		page.open(player);
 	}
 
 	/** One list per plot type; plot types with the same list share a line. */

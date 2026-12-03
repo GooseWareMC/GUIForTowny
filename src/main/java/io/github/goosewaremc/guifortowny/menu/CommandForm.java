@@ -45,6 +45,18 @@ public final class CommandForm {
 
 	public static void open(Player player, Component title, @Nullable Component description, List<Field> fields,
 							Function<Map<String, String>, String> command, boolean dangerous, Runnable back) {
+		open(player, title, description, fields, command, dangerous, null, back);
+	}
+
+	/** As above, asking first on a Confirm/Cancel screen with a question saying what will happen. */
+	public static void open(Player player, Component title, @Nullable Component description, List<Field> fields,
+							Function<Map<String, String>, String> command, Function<Map<String, String>, Component> question, Runnable back) {
+		open(player, title, description, fields, command, true, question, back);
+	}
+
+	private static void open(Player player, Component title, @Nullable Component description, List<Field> fields,
+							Function<Map<String, String>, String> command, boolean dangerous,
+							@Nullable Function<Map<String, String>, Component> question, Runnable back) {
 		Page page = new Page(title).back(back);
 		if (description != null)
 			page.line(description);
@@ -61,19 +73,23 @@ public final class CommandForm {
 						continue;
 					}
 					Forms.error(p, L.t("form.bad", "Please fill in “<field>” correctly.", "field", field.label()),
-						() -> open(p, title, description, fields, command, dangerous, back));
+						() -> open(p, title, description, fields, command, dangerous, question, back));
 					return;
 				}
 				values.put(field.key(), value);
 			}
 			String cmd = command.apply(values).trim().replaceAll(" +", " ");
 			if (dangerous)
-				Forms.confirm(p, title, L.t("form.sure", "Are you sure? This runs: <white>/<cmd>", "cmd", cmd), back,
-					() -> Act.of(cmd).back(back).run(p));
+				Act.of(cmd).back(back).confirm(title, question != null ? question.apply(values) : L.t("form.sure", "Are you sure? This runs: <white>/<cmd>", "cmd", cmd)).run(p);
 			else
 				Act.of(cmd).back(back).run(p);
 		});
 		page.open(player);
+	}
+
+	/** A button that runs a fixed command after asking {@code question} on a Confirm/Cancel screen. */
+	public static void button(Page page, Component label, boolean enabled, String command, Component question, Runnable back) {
+		page.button(label, enabled, (p, v) -> Act.of(command).back(back).confirm(label, question).run(p));
 	}
 
 	/** A button that runs a fixed command (optionally after "are you sure?"). */
@@ -88,9 +104,8 @@ public final class CommandForm {
 			if (chatOutput)
 				act.closeGui();
 			if (dangerous)
-				Forms.confirm(p, label, L.t("form.sure", "Are you sure? This runs: <white>/<cmd>", "cmd", command), back, () -> act.run(p));
-			else
-				act.run(p);
+				act.confirm(label, L.t("form.sure", "Are you sure? This runs: <white>/<cmd>", "cmd", command));
+			act.run(p);
 		});
 	}
 }

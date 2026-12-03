@@ -6,6 +6,7 @@ import com.palmergames.bukkit.towny.object.Town;
 import com.palmergames.bukkit.towny.object.Translator;
 import com.palmergames.bukkit.util.ChatTools;
 import io.github.goosewaremc.guifortowny.GUIForTowny;
+import io.github.goosewaremc.guifortowny.action.Act;
 import io.github.goosewaremc.guifortowny.ui.Forms;
 import io.github.goosewaremc.guifortowny.ui.L;
 import io.github.goosewaremc.guifortowny.ui.Page;
@@ -92,6 +93,9 @@ public final class ResList {
 			});
 		}
 		page.button(L.t("allres.find", "Find by name"), (p, v) -> find(p, self));
+		// Towny's own ranking (/towny top land resident); its reply is shown at the bottom of this screen.
+		page.button(L.t("allres.topland", "Top Land Owners"), Tw.can(player, "towny.top.land"),
+			(p, v) -> Act.of("towny top land resident").back(self).run(p));
 		page.open(player);
 	}
 

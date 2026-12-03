@@ -27,6 +27,8 @@ public final class Act {
 	boolean closeGui;
 	boolean replyIsEcho;
 	boolean spawn;
+	@Nullable Component confirmTitle;
+	@Nullable Component confirmText;
 
 	private Act() {}
 
@@ -55,13 +57,13 @@ public final class Act {
 		return this;
 	}
 
-	/** Where the result screen's Back button goes. */
+	/** The screen to go back to afterwards; the result is shown at the bottom of it. */
 	public Act back(Runnable back) {
 		this.back = back;
 		return this;
 	}
 
-	/** Where the result screen's Continue button goes after success (defaults to back). */
+	/** The screen to go to instead after success (defaults to back); the result is shown at the bottom of it. */
 	public Act then(Runnable then) {
 		this.then = then;
 		return this;
@@ -92,6 +94,22 @@ public final class Act {
 	 */
 	public Act spawn() {
 		this.spawn = true;
+		return this;
+	}
+
+	/**
+	 * Ask first, with the GUI's own Confirm/Cancel; nothing is sent to Towny unless the player confirms. Then the
+	 * command is sent and, if Towny asks for confirmation, that's accepted for the player. Cancel just goes back.
+	 * For every action Towny asks to confirm (when it asks only sometimes, ask in the same cases: null = don't ask).
+	 */
+	public Act confirm(@Nullable Component question) {
+		this.confirmText = question;
+		return this;
+	}
+
+	public Act confirm(Component title, Component question) {
+		this.confirmTitle = title;
+		this.confirmText = question;
 		return this;
 	}
 

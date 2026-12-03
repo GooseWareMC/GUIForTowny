@@ -136,6 +136,7 @@ public final class ResidentMenu {
 			});
 		page.button(L.t("res.tax", "$ Taxes I owe"), Tw.eco() && Tw.can(player, "resident.tax"), (p, v) -> taxes(p, me, self));
 		page.button(L.t("res.paybail", "<green>$ Pay bail"), me.isJailed(), (p, v) -> Act.of("resident jail paybail")
+			.confirm(Tw.eco() && me.getJailBailCost() > 0 ? L.t("res.paybail.confirm", "Pay <price> bail?", "price", Tw.money(me.getJailBailCost())) : null)
 			.check(() -> !me.isJailed()).ok(L.t("res.paybail.ok", "You're free.")).back(self).run(p));
 		// Buttons other plugins add always go last.
 		Tw.pluginButtons(page, new io.github.goosewaremc.guifortowny.api.event.ProfileScreenEvent(player, me, true));
@@ -227,8 +228,6 @@ public final class ResidentMenu {
 		else
 			page.button(L.t("res.friend", "<green>Add friend"), canFriend, (p, v) -> Act.of("resident friend add " + name)
 				.check(() -> me.hasFriend(target)).ok(L.t("list.added", "Added <name>.", "name", name)).back(self).run(p));
-		page.button(theirTown != null ? L.t("res.viewtown", "⌂ <town>", "town", theirTown.getName()) : L.t("res.viewtown.none", "⌂ No town"),
-			theirTown != null, (p, v) -> TownMenu.open(p, theirTown, self));
 
 		// Everything below only applies to some players (same town, same nation...), so it comes after the standard buttons.
 

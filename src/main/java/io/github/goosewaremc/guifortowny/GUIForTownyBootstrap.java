@@ -17,7 +17,6 @@ import io.papermc.paper.tag.TagEntry;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.jetbrains.annotations.NotNull;
@@ -60,7 +59,6 @@ public final class GUIForTownyBootstrap implements PluginBootstrap {
 	/** One clickable section name, styled like the main view's tabs. */
 	private static Component tab(String label, String command) {
 		return Component.text("  " + label + "  ", NamedTextColor.AQUA)
-			.hoverEvent(HoverEvent.showText(Component.text("Open " + label)))
 			.clickEvent(ClickEvent.runCommand(command))
 			.append(Component.space());
 	}

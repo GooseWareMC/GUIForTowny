@@ -31,6 +31,8 @@ public final class WorldList {
 
 	private static final int PER_PAGE = 10;
 	private static final List<String> VIEWS = List.of("players", "name", "towns", "online", "active", "claimable", "pvp");
+	/** The views that use player counts, which only players allowed /townyworld list may see. */
+	private static final List<String> PLAYER_VIEWS = List.of("players", "online");
 
 	private static final ClickCallback.Options OPTIONS = ClickCallback.Options.builder()
 		.uses(ClickCallback.UNLIMITED_USES)
@@ -48,21 +50,23 @@ public final class WorldList {
 
 	public static void show(Page page, Player player, Runnable self) {
 		State state = STATES.computeIfAbsent(player.getUniqueId(), id -> new State());
+		// Anyone may open a world's screen (/townyworld <world> needs no permission), so every player gets the list.
+		// What /townyworld list adds on top, the player counts, needs its permission, as in Towny.
 		boolean permitted = Tw.can(player, "townyworld.list");
-		List<TownyWorld> rows = permitted ? rows(state.view) : List.of();
+		if (!permitted && PLAYER_VIEWS.contains(state.view))
+			state.view = "name";
+		List<TownyWorld> rows = rows(state.view);
 		int totalPages = Math.max(1, (rows.size() + PER_PAGE - 1) / PER_PAGE);
 		state.page = Math.max(1, Math.min(state.page, totalPages));
 		int pageNumber = state.page;
 
 		// The text.
 		page.line(Tw.text(ChatTools.formatTitle(Translator.locale(player).of("world_plu"))));
-		if (!permitted)
-			page.line(L.t("list.noperm", "<red>You don't have permission to list these."));
-		else if (rows.isEmpty())
+		if (rows.isEmpty())
 			page.line(L.t("list.empty", "<gray>(none)"));
 		int from = (pageNumber - 1) * PER_PAGE;
 		for (TownyWorld world : rows.subList(Math.min(from, rows.size()), Math.min(from + PER_PAGE, rows.size())))
-			page.line(row(player, world, self));
+			page.line(row(player, world, permitted, self));
 		page.line(L.t("list.page", "<gray>Page <white><page></white> of <white><pages></white>", "page", pageNumber, "pages", totalPages));
 
 		// The buttons.
@@ -83,7 +87,7 @@ public final class WorldList {
 			});
 			if (view.equals(state.view))
 				label = Component.text("▶ ", NamedTextColor.GOLD).append(label);
-			page.button(label, permitted, (p, v) -> {
+			page.button(label, permitted || !PLAYER_VIEWS.contains(view), (p, v) -> {
 				State st = STATES.computeIfAbsent(p.getUniqueId(), id -> new State());
 				st.view = view;
 				st.page = 1;
@@ -116,11 +120,12 @@ public final class WorldList {
 		return bukkit == null ? 0 : bukkit.getPlayers().size();
 	}
 
-	/** As /townyworld list: the name in aqua and the player count in brackets; then its towns and whether it's claimable. */
-	private static Component row(Player viewer, TownyWorld world, Runnable self) {
-		Component line = Component.text(world.getName(), NamedTextColor.AQUA)
-			.append(Component.text(" [" + players(world) + "]", NamedTextColor.DARK_AQUA))
-			.append(Component.text(" - ", NamedTextColor.DARK_GRAY))
+	/** As /townyworld list: the name in aqua and (with its permission) the player count in brackets; then its towns and whether it's claimable. */
+	private static Component row(Player viewer, TownyWorld world, boolean counts, Runnable self) {
+		Component line = Component.text(world.getName(), NamedTextColor.AQUA);
+		if (counts)
+			line = line.append(Component.text(" [" + players(world) + "]", NamedTextColor.DARK_AQUA));
+		line = line.append(Component.text(" - ", NamedTextColor.DARK_GRAY))
 			.append(L.t("allworlds.towns", "<white><n></white> <gray>town(s)", "n", world.getTownsInWorld().size()))
 			.append(Component.text(" - ", NamedTextColor.DARK_GRAY))
 			.append(!world.isUsingTowny() ? L.t("allworlds.off", "<red>Towny off")

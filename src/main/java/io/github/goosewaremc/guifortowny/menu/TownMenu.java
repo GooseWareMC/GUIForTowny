@@ -1,5 +1,6 @@
 package io.github.goosewaremc.guifortowny.menu;
 
+import com.palmergames.bukkit.towny.TownyAPI;
 import com.palmergames.bukkit.towny.TownyUniverse;
 import com.palmergames.bukkit.towny.TownyFormatter;
 import com.palmergames.bukkit.towny.TownySettings;
@@ -7,6 +8,8 @@ import com.palmergames.bukkit.towny.object.Government;
 import com.palmergames.bukkit.towny.object.Resident;
 import com.palmergames.bukkit.towny.object.Town;
 import com.palmergames.bukkit.towny.object.TownBlock;
+import com.palmergames.bukkit.towny.object.TownyWorld;
+import com.palmergames.bukkit.towny.object.Translator;
 import com.palmergames.bukkit.towny.object.WorldCoord;
 import com.palmergames.bukkit.towny.object.jail.Jail;
 import com.palmergames.bukkit.towny.permissions.TownyPerms;
@@ -24,8 +27,11 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -68,11 +74,12 @@ public final class TownMenu {
 					.ok(L.t("notown.join.ok", "You joined <name>.", "name", name))
 					.back(self).then(toMyTown)
 					.run(pl)));
-		page.button(L.t("notown.new", "<green>Create new town"), townless && Tw.can(player, "town.new"), (p, v) ->
+		page.button(L.t("notown.new", "<green>Create Town"), townless && Tw.can(player, "town.new"), (p, v) ->
 			Forms.name(p, L.t("notown.new.title", "Create a town"),
 				L.t("notown.new.body", "Your town is created on the chunk you're standing in."),
 				L.t("notown.new.label", "Town name"), self, (pl, name) ->
 					Act.of("town new " + name)
+						.confirm(Tw.eco() ? L.t("town.new.confirm", "Found the town <name> here? It costs <price>.", "name", name, "price", Tw.money(TownySettings.getNewTownPrice())) : null)
 						.check(() -> Tw.sameName(res.getTownOrNull(), name))
 						.ok(L.t("notown.new.ok", "Welcome to your new town, <name>!", "name", name))
 						.back(self).then(toMyTown)
@@ -85,9 +92,44 @@ public final class TownMenu {
 	public static void allTowns(Page page, Player player, Resident res, Runnable self) {
 		GovList.show(page, player, GovList.Kind.TOWNS, self,
 			pg -> {
+				GovList.topButton(pg, player, GovList.Kind.TOWNS, self);
+				pg.button(L.t("alltowns.nearby", "⌖ Nearby Towns"), Tw.can(player, "town.nearby"), (p, v) -> nearby(p, self));
 				pg.button(L.t("alltowns.invites", "<green>Town Join Invites"), (p, v) -> InviteMenu.townJoin(p, self));
 				foundOrJoinButtons(pg, player, res, self);
 			});
+	}
+
+	/**
+	 * What /t nearby lists: the 10 towns whose spawn is closest to the player, in this world, nearest first.
+	 * Read from Towny's data; each opens the town's screen.
+	 */
+	private static void nearby(Player player, Runnable back) {
+		Runnable self = () -> nearby(player, back);
+		Translator translator = Translator.locale(player);
+		Page page = new Page(Tw.text(translator.of("msg_nearby_towns"))).back(back);
+		Location here = player.getLocation();
+		TownyWorld world = TownyAPI.getInstance().getTownyWorld(here.getWorld());
+		if (world == null || !world.isUsingTowny()) {
+			page.line(Tw.text(translator.of("msg_err_usingtowny_disabled")));
+			page.open(player);
+			return;
+		}
+		Map<Town, Double> distances = new HashMap<>();
+		for (Town town : world.getTownsInWorld()) {
+			Location spawn = town.getSpawnOrNull();
+			if (spawn != null && here.getWorld().equals(spawn.getWorld()))
+				distances.put(town, spawn.distanceSquared(here));
+		}
+		if (distances.isEmpty())
+			page.line(Tw.text(translator.of("msg_no_towns_nearby")));
+		distances.entrySet().stream().sorted(Map.Entry.comparingByValue()).limit(10).forEach(entry -> {
+			Town town = entry.getKey();
+			String label = translator.of("msg_nearby_town_format", town.getName(), String.format("%.1f", Math.sqrt(entry.getValue())));
+			if (town.hasNation())
+				label += translator.of("msg_nearby_town_nation", town.getNationOrNull().getName());
+			page.button(Tw.text(label), (p, v) -> open(p, town, self));
+		});
+		page.open(player);
 	}
 
 	// ------------------------------------------------------------------ town overview
@@ -143,7 +185,7 @@ public final class TownMenu {
 				L.t("town.say.label", "Message"), "", 256, false, self, (pl, msg) -> {
 					String text = Args.text(msg);
 					if (text.isEmpty()) self.run();
-					else Act.of("town say " + text).replyIsEcho().ok(L.t("say.sent", "Message sent.")).back(self).run(pl);
+					else Act.of("town say " + text).replyIsEcho().ok(L.t("town.say.sent", "Town message sent.")).back(self).run(pl);
 				}));
 
 			page.button(L.t("town.bank", "$ Bank"), (p, v) -> bank(p, town, self));
@@ -168,13 +210,16 @@ public final class TownMenu {
 			page.button(L.t("town.outposts", "➜ Spawn at Outpost"), town.hasOutpostSpawn() && Tw.can(player, "town.outpost.list"), (p, v) -> outposts(p, town, self));
 			page.button(L.t("town.merge", "<green>⚭ Merge other town in"), Tw.can(player, "town.merge"), (p, v) -> Pickers.pick(p, L.t("town.merge", "Merge other town in"),
 				L.t("town.merge.hint", "<gray>The other town's mayor has to accept."), Tw.townOptions(t -> !t.equals(town)), 0, null, self,
-				(pl, name) -> Act.of("town merge " + name).back(self).run(pl)));
+				(pl, name) -> Act.of("town merge " + name)
+					.confirm(L.t("town.merge.confirm", "Merge <name> into your town? Its mayor will be asked to accept.", "name", name)).back(self).run(pl)));
 
 			page.button(L.t("town.purge", "<red>Remove inactive residents"), Tw.can(player, "town.purge"), (p, v) -> Forms.amount(p, L.t("town.purge", "Remove inactive residents"),
 				L.t("town.purge.hint", "<gray>Residents who haven't logged in for this many days are removed."), L.t("town.purge.days", "Days"),
-				30.0, true, self, (pl, days) -> Act.of("town purge " + Args.num(days)).back(self).run(pl)));
+				30.0, true, self, (pl, days) -> Act.of("town purge " + Args.num(days))
+					.confirm(L.t("town.purge.confirm", "Kick every resident who hasn't been online for <days> days?", "days", Args.num(days))).back(self).run(pl)));
 			page.button(L.t("town.cede", "<red>Give plot to another town"), Tw.can(player, "town.cede.plot"), (p, v) -> Pickers.pick(p, L.t("town.cede", "Give plot to another town"),
-				null, Tw.townOptions(t -> !t.equals(town)), 0, null, self, (pl, name) -> Act.of("town cede plot " + name).back(self).run(pl)));
+				null, Tw.townOptions(t -> !t.equals(town)), 0, null, self, (pl, name) -> Act.of("town cede plot " + name)
+					.confirm(L.t("town.cede.confirm", "Give this plot to <name>? Its mayor will be asked to accept.", "name", name)).back(self).run(pl)));
 
 			if (town.isForSale())
 				page.button(L.t("town.notforsale", "<green>$ Take town off sale"), Tw.can(player, "town.notforsale"), (p, v) -> Act.of("town notforsale")
@@ -187,12 +232,20 @@ public final class TownMenu {
 			// Last: the mayor can delete the town, anyone else can leave it.
 			if (mayor)
 				page.button(L.t("town.delete", "<red>Delete town"), Tw.can(player, "town.delete"), (p, v) -> Act.of("town delete")
+					.confirm(TownySettings.getTownRuinsEnabled()
+						? (TownySettings.getTownRuinsReclaimEnabled()
+							? L.t("town.delete.confirm.reclaim", "<red><bold>You are about to delete your town, <name>.</bold></red> It will lie in ruins for <max> hours, open for anyone to grief, and then be removed for good. After <min> hours a resident can reclaim it.",
+								"name", town.getName(), "max", TownySettings.getTownRuinsMaxDurationHours(), "min", TownySettings.getTownRuinsMinDurationHours())
+							: L.t("town.delete.confirm.ruins", "<red><bold>You are about to delete your town, <name>.</bold></red> It will lie in ruins for <max> hours, open for anyone to grief, and then be removed for good.",
+								"name", town.getName(), "max", TownySettings.getTownRuinsMaxDurationHours()))
+						: L.t("town.delete.confirm", "<red><bold>You are about to delete your town, <name>.</bold></red> All of its land will be unclaimed, and every resident, you included, will be left without a town.", "name", town.getName()))
 					.check(() -> !TownyUniverse.getInstance().hasTown(town.getUUID()))
 					.ok(L.t("town.delete.ok", "<name> has been deleted.", "name", town.getName()))
 					.back(self).then(() -> Hub.open(p))
 					.run(p));
 			else
 				page.button(L.t("town.leave", "<red>Leave town"), Tw.can(player, "town.leave"), (p, v) -> Act.of("town leave")
+					.confirm(L.t("town.leave.confirm", "Leave <name>?", "name", town.getName()))
 					.check(() -> !town.equals(res.getTownOrNull()))
 					.ok(L.t("town.leave.ok", "You left <name>.", "name", town.getName()))
 					.back(self).then(() -> Hub.open(p))
@@ -200,9 +253,14 @@ public final class TownMenu {
 			// Only for a ruined town, after everything else.
 			if (town.isRuined() && Tw.can(player, "town.reclaim"))
 				page.button(L.t("town.reclaim", "<green>Reclaim this ruined town"), (p, v) -> Act.of("town reclaim")
+					.confirm(L.t("town.reclaim.confirm", "Reclaim <name> and become its mayor?", "name", town.getName()))
 					.check(() -> !town.isRuined()).ok(L.t("town.reclaim.ok", "The town is yours again.")).back(self).run(p));
 		} else {
 			page.button(Tw.spawnAt(town), (p, v) -> Tw.spawn(p, "town spawn " + town.getName(), self).run(p));
+			// /t baltop <town>: refused while the player's own town is ruined.
+			Town myTown = res.getTownOrNull();
+			page.button(L.t("bank.baltop", "$ Richest members"), Tw.eco() && (myTown == null || !myTown.isRuined()),
+				(p, v) -> baltop(p, town.getName(), town::getResidents, self));
 			if (!res.hasTown() && town.isOpen() && Tw.can(player, "town.join"))
 				page.button(L.t("town.join", "<green>Join this town"), (p, v) -> Act.of("town join " + town.getName())
 					.check(() -> town.equals(res.getTownOrNull()))
@@ -304,6 +362,7 @@ public final class TownMenu {
 			.check(() -> town.getNumTownBlocks() > before)
 			.ok(L.t("town.claim.area.ok", "Land claimed.")).back(self).run(p));
 		page.button(L.t("town.takeover", "<green>Take over this claim"), Tw.can(player, "town.takeoverclaim"), (p, v) -> Act.of("town takeoverclaim")
+			.confirm(L.t("town.takeover.confirm", "Take this claim over for your town?"))
 			.check(() -> town.hasTownBlock(here))
 			.ok(L.t("town.claim.ok", "Chunk claimed.")).back(self).run(p));
 		page.button(L.t("town.buybonus", "<green>$ Buy extra plots"), Tw.can(player, "town.buy.bonus"), (p, v) -> Forms.amount(p, L.t("town.buybonus.title", "Buy extra plots"),
@@ -311,19 +370,38 @@ public final class TownMenu {
 			L.t("town.buybonus.label", "How many?"), 1.0, true, self, (pl, n) -> {
 				int bought = town.getPurchasedBlocks();
 				Act.of("town buy bonus " + Args.num(n))
+					.confirm(L.t("town.buybonus.confirm", "Buy <n> extra plot(s) for <price>?", "n", Args.num(n), "price", bonusCost(town, (int) Math.round(n))))
 					.check(() -> town.getPurchasedBlocks() > bought)
 					.ok(L.t("town.buybonus.ok", "Bought <n> extra plot(s).", "n", Args.num(n))).back(self).run(pl);
 			}));
-		page.button(L.t("town.unclaim", "<red>Unclaim this chunk"), Tw.can(player, "town.unclaim"), (p, v) -> Forms.confirm(p, L.t("town.unclaim.title", "Unclaim"),
-			L.t("town.unclaim.q", "Give up the chunk you're standing in?"), self, () -> Act.of("town unclaim")
-				.check(() -> !town.hasTownBlock(here))
-				.ok(L.t("town.unclaim.ok", "Chunk unclaimed.")).back(self).run(p)));
+		page.button(L.t("town.unclaim", "<red>Unclaim this chunk"), Tw.can(player, "town.unclaim"), (p, v) -> Act.of("town unclaim")
+			.confirm(unclaimCost(1))
+			.check(() -> !town.hasTownBlock(here))
+			.ok(L.t("town.unclaim.ok", "Chunk unclaimed.")).back(self).run(p));
 		page.button(L.t("town.unclaim.area", "<red>Unclaim an area"), Tw.can(player, "town.unclaim"), (p, v) -> area(p, false, town, self));
-		page.button(L.t("town.unclaim.all", "<red>Unclaim everything"), Tw.can(player, "town.unclaim.all"), (p, v) -> Forms.confirm(p, L.t("town.unclaim.title", "Unclaim"),
-			L.t("town.unclaim.all.q", "Give up <b>all</b> of your town's land except the home plot?"), self, () -> Act.of("town unclaim all")
-				.check(() -> town.getNumTownBlocks() < before)
-				.ok(L.t("town.unclaim.area.ok", "Land unclaimed.")).back(self).run(p)));
+		page.button(L.t("town.unclaim.all", "<red>Unclaim everything"), Tw.can(player, "town.unclaim.all"), (p, v) -> Act.of("town unclaim all")
+			.confirm(L.t("town.unclaim.title", "Unclaim"), L.t("town.unclaim.all.q", "Give up <b>all</b> of your town's land except the home plot?"))
+			.check(() -> town.getNumTownBlocks() < before)
+			.ok(L.t("town.unclaim.area.ok", "Land unclaimed.")).back(self).run(p));
 		page.open(player);
+	}
+
+	private static String bonusCost(Town town, int n) {
+		try {
+			return Tw.money(town.getBonusBlockCostN(n));
+		} catch (Exception e) {
+			return "?";
+		}
+	}
+
+	/** When unclaiming costs money (a negative refund), Towny asks first: the question, else null. */
+	private static @Nullable Component unclaimCost(int chunks) {
+		if (!Tw.eco() || TownySettings.getClaimRefundPrice() >= 0)
+			return null;
+		double each = -TownySettings.getClaimRefundPrice();
+		return chunks == 1
+			? L.t("town.unclaim.cost.confirm", "Unclaiming costs <price>. Unclaim this chunk?", "price", Tw.money(each))
+			: L.t("town.unclaim.costs.confirm", "Unclaiming costs <price> a chunk. Unclaim?", "price", Tw.money(each));
 	}
 
 	/** Claim or unclaim a square or circle around the player. */
@@ -340,6 +418,7 @@ public final class TownMenu {
 				Float radius = v.getFloat("radius");
 				int r = radius == null ? 1 : Math.max(1, Math.round(radius));
 				Act.of("town " + (claim ? "claim " : "unclaim ") + shape + " " + r)
+					.confirm(claim ? null : unclaimCost(-1))
 					.check(() -> claim ? town.getNumTownBlocks() > before : town.getNumTownBlocks() < before)
 					.ok(claim ? L.t("town.claim.area.ok", "Land claimed.") : L.t("town.unclaim.area.ok", "Land unclaimed."))
 					.back(back).run(p);
@@ -418,7 +497,7 @@ public final class TownMenu {
 	private static final int HISTORY_SHOWN = 30;
 
 	/** The members sorted by how much money they have, like Towny's baltop book. */
-	private static void baltop(Player player, String name, java.util.function.Supplier<List<Resident>> members, Runnable back) {
+	static void baltop(Player player, String name, java.util.function.Supplier<List<Resident>> members, Runnable back) {
 		List<Resident> list = new ArrayList<>(members.get());
 		// Balances can come from the economy plugin, so read them off the main thread, like Towny does.
 		Bukkit.getAsyncScheduler().runNow(GUIForTowny.get(), task -> {

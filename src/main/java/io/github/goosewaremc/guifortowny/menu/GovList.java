@@ -8,6 +8,7 @@ import com.palmergames.bukkit.towny.object.comparators.ComparatorType;
 import com.palmergames.bukkit.util.ChatTools;
 import com.palmergames.util.Pair;
 import io.github.goosewaremc.guifortowny.GUIForTowny;
+import io.github.goosewaremc.guifortowny.action.Act;
 import io.github.goosewaremc.guifortowny.ui.L;
 import io.github.goosewaremc.guifortowny.ui.Page;
 import net.kyori.adventure.text.Component;
@@ -37,10 +38,10 @@ public final class GovList {
 
 	public enum Kind {
 		TOWNS("town", "town_plu", "town_name",
-			List.of("residents", "townblocks", "online", "founded", "name", "open", "public", "forsale", "ruined", "bankrupt"),
+			List.of("residents", "townblocks", "balance", "online", "founded", "name", "open", "public", "forsale", "ruined", "bankrupt"),
 			ComparatorCaches::getTownListCache, id -> TownyAPI.getInstance().getTown(id) != null),
 		NATIONS("nation", "nation_plu", "nation_name",
-			List.of("residents", "towns", "townblocks", "online", "founded", "name", "open", "public"),
+			List.of("residents", "towns", "townblocks", "balance", "online", "founded", "name", "open", "public"),
 			ComparatorCaches::getNationListCache, id -> TownyAPI.getInstance().getNation(id) != null);
 
 		private final String command, pluralKey, nameKey;
@@ -140,10 +141,13 @@ public final class GovList {
 		page.button(L.t("list.last", "Last Page >>"), pageNumber < totalPages, (p, v) -> goTo(kind, p, totalPages, self));
 		if (!random)
 			for (String s : kind.sorts) {
+				if (!available(s))
+					continue; // e.g. no balances to sort by without an economy
 				Component label = L.t("list.sort." + s, switch (s) {
 					case "residents" -> "Sort By Residents";
 					case "towns" -> "Sort By Towns";
 					case "townblocks" -> "Sort By Land";
+					case "balance" -> "Sort By Balance";
 					case "online" -> "Sort By Players Online";
 					case "founded" -> "Sort By Oldest";
 					case "name" -> "Sort A-Z";
@@ -167,6 +171,27 @@ public final class GovList {
 		page.open(player);
 	}
 
+	/** "Top Towns" / "Top Nations": Towny's /towny top lists, each shown as Towny prints it at the bottom of the screen. */
+	public static void topButton(Page page, Player player, Kind kind, Runnable back) {
+		Component label = kind == Kind.TOWNS ? L.t("list.top.towns", "♕ Top Towns") : L.t("list.top.nations", "♕ Top Nations");
+		page.button(label, Tw.canAny(player, "towny.top.residents", "towny.top.land", "towny.top.balance"), (p, v) -> top(p, kind, label, back));
+	}
+
+	private static void top(Player player, Kind kind, Component title, Runnable back) {
+		Runnable self = () -> top(player, kind, title, back);
+		String which = kind == Kind.TOWNS ? "town" : "nation";
+		Page page = new Page(title).back(back);
+		page.button(L.t("list.top.residents", "Most Residents"), Tw.can(player, "towny.top.residents"),
+			(p, v) -> Act.of("towny top residents " + which).back(self).run(p));
+		if (kind == Kind.TOWNS)
+			page.button(L.t("list.top.land", "Most Land"), Tw.can(player, "towny.top.land"),
+				(p, v) -> Act.of("towny top land town").back(self).run(p));
+		if (Tw.eco())
+			page.button(L.t("list.top.balance", "Top Bank Balances"), Tw.can(player, "towny.top.balance"),
+				(p, v) -> Act.of("towny top balance " + which).back(self).run(p));
+		page.open(player);
+	}
+
 	private static void goTo(Kind kind, Player player, int pageNumber, Runnable self) {
 		STATES.get(kind).computeIfAbsent(player.getUniqueId(), id -> new State()).page = pageNumber;
 		self.run();
@@ -174,6 +199,10 @@ public final class GovList {
 
 	/** The same per-sort permission /t list by &lt;sort&gt; and /n list by &lt;sort&gt; check. */
 	private static boolean allowed(Player player, Kind kind, String sort) {
-		return Tw.can(player, kind.command + ".list." + sort);
+		return available(sort) && Tw.can(player, kind.command + ".list." + sort);
+	}
+
+	private static boolean available(String sort) {
+		return !sort.equals("balance") || Tw.eco();
 	}
 }

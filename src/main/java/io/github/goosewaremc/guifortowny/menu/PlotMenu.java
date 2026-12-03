@@ -1,6 +1,7 @@
 package io.github.goosewaremc.guifortowny.menu;
 
 import com.palmergames.bukkit.towny.TownyFormatter;
+import com.palmergames.bukkit.towny.TownySettings;
 import com.palmergames.bukkit.towny.object.PlotGroup;
 import com.palmergames.bukkit.towny.object.Resident;
 import com.palmergames.bukkit.towny.object.Town;
@@ -106,6 +107,10 @@ public final class PlotMenu {
 		// Only when they apply: buying, taking off sale, giving back, evicting, jail cells.
 		if (tb.isForSale() && !mine && Tw.can(player, "plot.claim"))
 			page.button(L.t("plot.buy", "<green>$ Buy this plot"), (p, v) -> Act.of("plot claim")
+				.confirm(tb.hasPlotObjectGroup()
+					? L.t("plot.buy.group.confirm", "Buy all <n> plots of <name> for <price>?", "n", tb.getPlotObjectGroup().getTownBlocks().size(),
+						"name", tb.getPlotObjectGroup().getName(), "price", Tw.money(tb.getPlotObjectGroup().getPrice()))
+					: tb.getPlotPrice() != 0 ? L.t("plot.buy.confirm", "Buy this plot for <price>?", "price", Tw.money(tb.getPlotPrice())) : null)
 				.check(() -> res.equals(tb.getResidentOrNull())).ok(L.t("plot.buy.ok", "The plot is yours.")).back(self).run(p));
 		if (tb.isForSale() && Tw.can(player, "plot.notforsale"))
 			page.button(L.t("plot.nosell", "<green>$ Take off sale"), (p, v) -> Act.of("plot notforsale")
@@ -140,6 +145,7 @@ public final class PlotMenu {
 		if (Tw.can(player, "plot.set.name"))
 			Setting.text(page, player, "plot.set.name", L.t("plot.setname", "Plot name"), tb::getName, 64, false, "plot set name", "", self);
 		page.button(L.t("plot.setoutpost", "Make this an outpost"), (p, v) -> Act.of("plot set outpost")
+			.confirm(TownySettings.getOutpostCost() > 0 ? L.t("plot.setoutpost.confirm", "Make this an outpost for <price>?", "price", Tw.money(TownySettings.getOutpostCost())) : null)
 			.check(tb::isOutpost).ok(L.t("plot.setoutpost.ok", "This plot is now an outpost.")).back(self).run(p));
 		page.button(L.t("plot.minjoin", "Min. days in town to buy: <white><n>", "n", tb.getMinTownMembershipDays()), (p, v) -> Forms.amount(p,
 			L.t("plot.minjoin.title", "Minimum days in town"), L.t("plot.join.hint", "<gray>0 means no limit."), L.t("plot.days", "Days"),

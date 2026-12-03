@@ -1,5 +1,6 @@
 package io.github.goosewaremc.guifortowny.ui;
 
+import io.github.goosewaremc.guifortowny.GUIForTowny;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.registry.data.dialog.ActionButton;
 import io.papermc.paper.registry.data.dialog.DialogBase;
@@ -8,6 +9,8 @@ import io.papermc.paper.registry.data.dialog.input.DialogInput;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
+import net.kyori.adventure.text.event.ClickCallback;
+import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -16,6 +19,9 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Builder for one GUI screen: a title, some text, optional inputs and a grid of buttons. */
 @SuppressWarnings("UnstableApiUsage")
@@ -153,7 +159,37 @@ public final class Page {
 		return Dialog.create(f -> f.empty().base(base).type(type));
 	}
 
+	/** A message waiting to be shown at the bottom of the next screen a player sees, and when it stops being relevant. */
+	private record Notice(List<Component> lines, long until) {}
+
+	private static final Map<UUID, Notice> NOTICES = new ConcurrentHashMap<>();
+	private static final long NOTICE_MILLIS = 10_000;
+
+	/**
+	 * Shows these lines at the bottom of the next screen the player is shown, after a blank line: used to put an
+	 * error on the screen the player came from, rather than on a screen of its own.
+	 */
+	public static void notice(Player player, List<Component> lines) {
+		NOTICES.put(player.getUniqueId(), new Notice(List.copyOf(lines), System.currentTimeMillis() + NOTICE_MILLIS));
+	}
+
 	public void open(Player player) {
+		Notice notice = NOTICES.remove(player.getUniqueId());
+		if (notice != null && notice.until() >= System.currentTimeMillis() && !notice.lines().isEmpty()) {
+			int before = lines.size();
+			// Clicking the result makes it go away: the same screen is shown again without it.
+			ClickEvent dismiss = ClickEvent.callback(audience -> {
+				if (audience instanceof Player p)
+					p.getScheduler().run(GUIForTowny.get(), t -> {
+						if (lines.size() > before)
+							lines.subList(before, lines.size()).clear();
+						p.showDialog(build());
+					}, null);
+			}, ClickCallback.Options.builder().uses(1).build());
+			lines.add(Component.empty());
+			for (Component line : notice.lines())
+				lines.add(line.clickEvent(dismiss));
+		}
 		player.showDialog(build());
 	}
 

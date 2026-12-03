@@ -5,6 +5,14 @@ import com.palmergames.bukkit.towny.TownyFormatter;
 import com.palmergames.bukkit.towny.TownyUniverse;
 import com.palmergames.bukkit.towny.object.TownyWorld;
 import com.palmergames.bukkit.towny.TownySettings;
+import com.palmergames.bukkit.towny.object.Translator;
+import com.palmergames.bukkit.towny.object.statusscreens.StatusScreen;
+import com.palmergames.bukkit.towny.utils.TownyComponents;
+import com.palmergames.bukkit.util.Colors;
+import io.github.goosewaremc.guifortowny.ui.Ui;
+import io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput;
+import io.papermc.paper.registry.data.dialog.input.TextDialogInput;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import com.palmergames.bukkit.util.ItemLists;
 import io.github.goosewaremc.guifortowny.action.Act;
 import io.github.goosewaremc.guifortowny.ui.Args;
@@ -63,7 +71,7 @@ public final class WorldMenu {
 			return;
 		}
 		// Towny's own status screen (what /townyworld shows in chat) goes at the top, as on the town page.
-		StatusLinks.build(player, () -> TownyFormatter.getStatus(world, player).getFormattedStatusScreen(), self, status -> {
+		StatusLinks.build(player, () -> status(world, player).getFormattedStatusScreen(), self, status -> {
 			page.line(status);
 			if (!page.inHub())
 				page.bodyWidth(420);
@@ -103,15 +111,17 @@ public final class WorldMenu {
 
 		page.button(L.t("world.toggles", "⚖ World rules"), !toggles.isEmpty(), (p, v) -> Forms.toggles(p, L.t("world.toggles", "⚖ World rules"),
 				L.t("world.toggles.hint", "<gray>These apply to <world>.", "world", world.getName()), toggles, self, null));
-		InfoMenu.lists(page, world, self);
+		// The wilderness lists sit with the other lists; anyone can read them, saving needs /townyworld set.
+		InfoMenu.lists(page, world, self,
+			(pg, back) -> pg.button(L.t("world.wildignore", "▣ Wilderness ignored blocks"), (p, v) -> wildIgnore(p, world, base, set, back)),
+			(pg, back) -> pg.button(L.t("world.wildregen", "♻ Wilderness regen. entities"), (p, v) -> wildRegen(p, world, base, set, back)));
 
 		page.button(L.t("world.wildperm", "⛏ Wilderness permissions"), set, (p, v) -> wildPerms(p, world, base, self));
-		page.button(L.t("world.wildignore", "▣ Wilderness ignored blocks"), set, (p, v) -> wildIgnore(p, world, base, self));
-
-		page.button(L.t("world.wildregen", "♻ Wilderness regen. entities"), set, (p, v) -> wildRegen(p, world, base, self));
-		InfoMenu.spy(page, player, self);
-
-		CommandForm.button(page, L.t("world.usedefault", "<red>Reset to config defaults"), set, base + " set usedefault", true, false, self);
+		page.button(L.t("world.minadj", "⚙ Minimum adjacency"), set, (p, v) -> minAdjacency(p, world, base, self));
+		page.button(L.t("world.usedefault", "<red>Reset to config defaults"), set, (p, v) -> Act.of(base + " set usedefault")
+			.confirm(L.t("world.usedefault", "<red>Reset to config defaults"),
+				L.t("world.usedefault.confirm", "Restore <name>'s settings from the config?", "name", world.getName()))
+			.back(self).run(p));
 		// Buttons other plugins add always go last.
 		if (world != null)
 			Tw.pluginButtons(page, new io.github.goosewaremc.guifortowny.api.event.WorldScreenEvent(player, world));
@@ -119,6 +129,31 @@ public final class WorldMenu {
 	}
 
 	/** /townyworld set wildperm, as checkboxes: what anyone may do in the wilderness. */
+	/** /townyworld set minadjacency: how many of the town's plots a new claim must touch. Towny allows -1 to 3. */
+	private static void minAdjacency(Player player, TownyWorld world, String base, Runnable back) {
+		int current = world.getMinAdjacentChunks();
+		List<SingleOptionDialogInput.OptionEntry> options = new ArrayList<>();
+		for (int n = -1; n <= 3; n++)
+			options.add(SingleOptionDialogInput.OptionEntry.create(String.valueOf(n), switch (n) {
+				case -1 -> L.t("world.minadj.off", "Off");
+				case 0 -> L.t("world.minadj.0", "0: no adjacent plots needed");
+				case 1 -> L.t("world.minadj.1", "1: must touch 1 of the town's plots");
+				default -> L.t("world.minadj.n", "<n>: must touch <n> of the town's plots", "n", n);
+			}, n == current));
+		new Page(L.t("world.minadj", "⚙ Minimum adjacency"))
+			.line(L.t("world.minadj.hint", "<gray>How many of a town's plots a new claim must touch."))
+			.input(DialogInput.singleOption("n", L.t("world.minadj.label", "Minimum adjacency"), options).build())
+			.button(L.t("ui.submit", "<green>Confirm"), (p, v) -> {
+				String choice = v.getText("n");
+				int n = choice == null ? current : Integer.parseInt(choice);
+				Act.of(base + " set minadjacency " + n).check(() -> world.getMinAdjacentChunks() == n)
+					.ok(L.t("world.minadj.ok", "Minimum adjacency is now <n>.", "n", n == -1 ? L.t("world.minadj.off", "Off") : Component.text(n)))
+					.back(back).run(p);
+			})
+			.back(back)
+			.open(player);
+	}
+
 	private static void wildPerms(Player player, TownyWorld world, String base, Runnable back) {
 		String[] words = {"build", "destroy", "switch", "itemuse"};
 		boolean[] now = {world.getUnclaimedZoneBuild(), world.getUnclaimedZoneDestroy(), world.getUnclaimedZoneSwitch(), world.getUnclaimedZoneItemUse()};
@@ -158,7 +193,7 @@ public final class WorldMenu {
 	}
 
 	/** /townyworld set wildignore: the whole list, filled in with what's set now, checked before it's sent. */
-	private static void wildIgnore(Player player, TownyWorld world, String base, Runnable back) {
+	private static void wildIgnore(Player player, TownyWorld world, @Nullable String base, boolean canSave, Runnable back) {
 		nameList(player, L.t("world.wildignore.title", "Wilderness ignored blocks"),
 			L.t("world.wildignore.body", "<gray>Blocks anyone may break in the wilderness of <world>, separated by spaces or commas. Edit the list and save.",
 				"world", world.getName()),
@@ -169,11 +204,11 @@ public final class WorldMenu {
 				Set<Material> want = new HashSet<>(TownySettings.toMaterialSet(names));
 				return Act.of(base + " set wildignore " + String.join(" ", names))
 					.check(() -> new HashSet<>(world.getUnclaimedZoneIgnoreMaterials()).equals(want));
-			}, back, () -> wildIgnore(player, world, base, back));
+			}, canSave, back, () -> wildIgnore(player, world, base, canSave, back));
 	}
 
 	/** /townyworld set wildregen: which exploding entities have their wilderness damage repaired. */
-	private static void wildRegen(Player player, TownyWorld world, String base, Runnable back) {
+	private static void wildRegen(Player player, TownyWorld world, @Nullable String base, boolean canSave, Runnable back) {
 		nameList(player, L.t("world.wildregen.title", "Wilderness regen. entities"),
 			L.t("world.wildregen.body", "<gray>When one of these explodes in the wilderness of <world>, Towny rebuilds the damage (if Repair wild mob explosions is on in World rules). Separate names with spaces or commas.",
 				"world", world.getName()),
@@ -184,7 +219,7 @@ public final class WorldMenu {
 				Set<EntityType> want = new HashSet<>(TownySettings.toEntityTypeSet(names));
 				return Act.of(base + " set wildregen " + String.join(",", names))
 					.check(() -> new HashSet<>(world.getPlotManagementWildRevertEntities()).equals(want));
-			}, back, () -> wildRegen(player, world, base, back));
+			}, canSave, back, () -> wildRegen(player, world, base, canSave, back));
 	}
 
 	private static String names(java.util.stream.Stream<String> names) {
@@ -196,8 +231,11 @@ public final class WorldMenu {
 	 * shown back to the player before anything is sent; then the command runs and its result is read back.
 	 */
 	private static void nameList(Player player, Component title, Component body, Component label, Function<String, Component> unknownMessage, String current,
-								 Predicate<String> known, Function<List<String>, Act> command, Runnable back, Runnable again) {
-		Forms.text(player, title, body, label, current, 8192, true, L.t("ui.save", "<green>Save changes"), back, (p, raw) -> {
+								 Predicate<String> known, Function<List<String>, Act> command, boolean canSave, Runnable back, Runnable again) {
+		Page page = new Page(title).back(back).line(body).input(DialogInput.text("value", label).width(Ui.WIDE).maxLength(8192)
+			.initial(current).multiline(TextDialogInput.MultilineOptions.create(6, 100)).build());
+		page.button(L.t("ui.save", "<green>Save changes"), canSave, (p, view) -> {
+			String raw = view.getText("value");
 			// Split on spaces, commas and new lines before cleaning, so lines don't run together.
 			List<String> names = Arrays.stream((raw == null ? "" : raw).split("[\\s,]+"))
 				.map(Args::text).filter(n -> !n.isEmpty()).toList();
@@ -212,6 +250,58 @@ public final class WorldMenu {
 			}
 			command.apply(names).ok(L.t("result.saved", "Settings saved.")).back(back).run(p);
 		});
+		page.open(player);
+	}
+
+	/**
+	 * Towny's status screen for the world, tidied for the GUI: the pointers to chat commands go (the lists are a
+	 * button here), and the world rules Towny's screen leaves out are added, so every rule and wilderness
+	 * permission can be read.
+	 */
+	private static StatusScreen status(TownyWorld world, Player player) {
+		StatusScreen screen = TownyFormatter.getStatus(world, player);
+		if (!world.isUsingTowny())
+			return screen;
+		Translator tr = Translator.locale(player);
+		screen.replaceComponent("plot_clear", TownyComponents.miniMessage(TownyFormatter.colourKeyValue(tr.of("status_plot_clear_deletion"),
+			world.isUsingPlotManagementMayorDelete() ? tr.of("status_on") : tr.of("status_off"))));
+		screen.removeStatusComponent("perms2");
+		// Label the wilderness lines like the rest: "Wilderness Name: X" and "Wilderness Permissions: X".
+		screen.replaceComponent("wilderness", TownyComponents.miniMessage("\n" + TownyFormatter.colourKeyValue(
+			plain(L.t("world.status.wildname", "Wilderness Name")), Colors.GREEN + world.getFormattedUnclaimedZoneName())));
+		screen.replaceComponent("perms1", TownyComponents.miniMessage(TownyFormatter.colourKeyValue(
+			plain(L.t("world.status.wildperms", "Wilderness Permissions")),
+			perm(world.getUnclaimedZoneBuild(), tr.of("build")) + Colors.DARK_GRAY + ", " + perm(world.getUnclaimedZoneDestroy(), tr.of("destroy"))
+				+ Colors.DARK_GRAY + ", " + perm(world.getUnclaimedZoneSwitch(), tr.of("switch")) + Colors.DARK_GRAY + ", "
+				+ perm(world.getUnclaimedZoneItemUse(), tr.of("item_use")))));
+		// Rebuild in order, adding the missing rules next to their neighbours.
+		java.util.Map<String, Component> parts = new java.util.LinkedHashMap<>();
+		for (String key : screen.getComponentKeys())
+			parts.put(key, screen.getComponentOrNull(key));
+		for (String key : parts.keySet())
+			screen.removeStatusComponent(key);
+		parts.forEach((key, part) -> {
+			if (key.equals("pvp"))
+				screen.addComponentOf("gft_pvp", rule(tr, "world.status.pvp", "PvP", world.isPVP()));
+			screen.addComponentOf(key, part);
+			if (key.equals("plot_clear"))
+				screen.addComponentOf("gft_unclaim_delete", rule(tr, "world.status.unclaimblocks", "Unclaim Block Delete", world.isUsingPlotManagementDelete())
+					+ tr.of("status_splitter") + rule(tr, "world.status.unclaimentities", "Unclaim Entity Delete", world.isDeletingEntitiesOnUnclaim()));
+		});
+		return screen;
+	}
+
+	private static String rule(Translator tr, String key, String label, boolean on) {
+		return TownyFormatter.colourKeyValue(plain(L.t(key, label)), on ? tr.of("status_on") : tr.of("status_off"));
+	}
+
+	/** A wilderness permission, green when allowed and red when not. */
+	private static String perm(boolean allowed, String name) {
+		return (allowed ? Colors.GREEN : Colors.RED) + name;
+	}
+
+	private static String plain(Component text) {
+		return PlainTextComponentSerializer.plainText().serialize(text);
 	}
 
 	/** Fills in and opens the list of every world (a normal screen, or the main view's All Worlds tab). */

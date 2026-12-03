@@ -7,7 +7,6 @@ import io.github.goosewaremc.guifortowny.ui.Page;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickCallback;
 import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.entity.Player;
@@ -98,7 +97,6 @@ public final class Hub {
 			case "mytown" -> res.hasTown();
 			case "mynation" -> res.hasNation();
 			case "map" -> Tw.can(player, "towny.map");
-			case "allworlds" -> Tw.can(player, "townyworld.list");
 			case "admin" -> true; // always clickable; non-admins get a page saying they aren't an admin
 			default -> true;
 		};
@@ -124,12 +122,10 @@ public final class Hub {
 	private static Component tab(Player player, Component label, boolean selected, boolean enabled, Runnable onClick) {
 		String text = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(label);
 		if (!enabled)
-			return Component.text("  " + text + "  ", NamedTextColor.DARK_GRAY)
-				.hoverEvent(HoverEvent.showText(L.t("ui.unavailable", "<gray>Not available")));
+			return Component.text("  " + text + "  ", NamedTextColor.DARK_GRAY);
 		if (selected)
 			return Component.text("[ " + text + " ]", NamedTextColor.GOLD, TextDecoration.BOLD);
 		return Component.text("  " + text + "  ", NamedTextColor.AQUA)
-			.hoverEvent(HoverEvent.showText(L.t("hub.open", "Open <name>", "name", text)))
 			.clickEvent(ClickEvent.callback(audience -> GUIForTowny.sync(player, onClick), OPTIONS));
 	}
 }
