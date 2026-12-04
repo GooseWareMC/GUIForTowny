@@ -65,7 +65,7 @@ public final class Hub {
 	public static void open(Player player, String sectionId, @Nullable String viewId) {
 		Resident res = Tw.resident(player);
 		if (res == null) {
-			player.closeDialog();
+			Page.close(player);
 			return;
 		}
 		Section section = SECTIONS.stream().filter(s -> s.id().equals(sectionId)).findFirst().orElse(SECTIONS.get(0));

@@ -1,8 +1,3 @@
 # GUIForTowny configuration
-
-# After an action, the GUI checks Towny to see whether it worked.
-# How often to check, in ticks (20 ticks = 1 second).
-check-interval-ticks: 10
-
-# How long to keep checking before reporting that the action didn't go through, in seconds.
-check-timeout-seconds: 10
+#
+# There are no settings at the moment.

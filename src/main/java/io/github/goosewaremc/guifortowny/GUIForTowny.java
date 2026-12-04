@@ -53,14 +53,6 @@ public final class GUIForTowny extends JavaPlugin {
 		return runner;
 	}
 
-	public int checkIntervalTicks() {
-		return Math.max(1, getConfig().getInt("check-interval-ticks", 10));
-	}
-
-	public int checkTimeoutTicks() {
-		return Math.max(1, getConfig().getInt("check-timeout-seconds", 10)) * 20;
-	}
-
 	/** Runs a task on the thread that owns the player (main thread on Paper, region thread on Folia). */
 	public static void sync(Player player, Runnable task) {
 		player.getScheduler().run(instance, t -> task.run(), null);

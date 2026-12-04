@@ -42,7 +42,7 @@ public final class Ui {
 					click.click(player, view);
 				} catch (Exception e) {
 					GUIForTowny.get().getLogger().log(Level.WARNING, "Error handling a GUI click for " + player.getName(), e);
-					player.closeDialog();
+					Page.close(player);
 					player.sendMessage(L.t("error.generic", "<red>Something went wrong in the Towny GUI. Please tell an admin."));
 				}
 			});
@@ -58,9 +58,12 @@ public final class Ui {
 		return builder.build();
 	}
 
-	/** Closes the dialog. Pages stay open after a click, so closing has to be done explicitly. */
+	/**
+	 * Closes the dialog. Pages stay open after a click, so closing has to be done explicitly. This is also the
+	 * page's exit action, which the client runs when the player presses Esc.
+	 */
 	public static ActionButton closeButton() {
-		return button(L.t("ui.close", "Close"), null, WIDTH, (p, v) -> p.closeDialog());
+		return button(L.t("ui.close", "Close"), null, WIDTH, (p, v) -> Page.close(p));
 	}
 
 	/**

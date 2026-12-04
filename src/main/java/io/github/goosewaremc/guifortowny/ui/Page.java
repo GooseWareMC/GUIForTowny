@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Builder for one GUI screen: a title, some text, optional inputs and a grid of buttons. */
 @SuppressWarnings("UnstableApiUsage")
@@ -173,7 +174,31 @@ public final class Page {
 		NOTICES.put(player.getUniqueId(), new Notice(List.copyOf(lines), System.currentTimeMillis() + NOTICE_MILLIS));
 	}
 
+	/** The screen each player is looking at: a number that is new every time a screen is opened. */
+	private static final Map<UUID, Long> SCREENS = new ConcurrentHashMap<>();
+	private static final AtomicLong NEXT_SCREEN = new AtomicLong();
+
+	/**
+	 * The screen the player is looking at now, or 0 if the GUI is closed. Every opening of a screen gets a new
+	 * number, so opening the same screen again counts as a different screen. Read it on the player's own thread.
+	 */
+	public static long screen(Player player) {
+		return SCREENS.getOrDefault(player.getUniqueId(), 0L);
+	}
+
+	/** Closes the GUI. Always close it this way (not with {@link Player#closeDialog()}), so the GUI knows it's closed. */
+	public static void close(Player player) {
+		closed(player);
+		player.closeDialog();
+	}
+
+	/** Records that the player's GUI has gone (they quit, died, or it was closed some other way). */
+	public static void closed(Player player) {
+		SCREENS.remove(player.getUniqueId());
+	}
+
 	public void open(Player player) {
+		SCREENS.put(player.getUniqueId(), NEXT_SCREEN.incrementAndGet());
 		Notice notice = NOTICES.remove(player.getUniqueId());
 		if (notice != null && notice.until() >= System.currentTimeMillis() && !notice.lines().isEmpty()) {
 			int before = lines.size();
