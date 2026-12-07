@@ -6,6 +6,7 @@ import com.palmergames.bukkit.towny.object.Town;
 import io.github.goosewaremc.guifortowny.GUIForTowny;
 import io.github.goosewaremc.guifortowny.action.Act;
 import io.github.goosewaremc.guifortowny.ui.L;
+import io.github.goosewaremc.guifortowny.ui.Page;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickCallback;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -35,10 +36,7 @@ public final class StatusLinks {
 	 */
 	public static void build(Player player, java.util.function.Supplier<Component> status, Runnable back,
 							 java.util.function.Consumer<Component> then) {
-		org.bukkit.Bukkit.getAsyncScheduler().runNow(GUIForTowny.get(), task -> {
-			Component built = status.get();
-			GUIForTowny.sync(player, () -> then.accept(redirect(built, player, back)));
-		});
+		Page.load(player, status, built -> then.accept(redirect(built, player, back)));
 	}
 
 	/** The same text with every click removed (hover text is kept). */

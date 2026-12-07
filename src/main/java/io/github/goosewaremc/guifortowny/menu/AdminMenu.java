@@ -5,6 +5,7 @@ import com.palmergames.bukkit.towny.TownyUniverse;
 import com.palmergames.bukkit.towny.object.Nation;
 import com.palmergames.bukkit.towny.object.Resident;
 import com.palmergames.bukkit.towny.object.Town;
+import com.palmergames.bukkit.towny.utils.ResidentUtil;
 import io.github.goosewaremc.guifortowny.action.Act;
 import io.github.goosewaremc.guifortowny.ui.Forms;
 import io.github.goosewaremc.guifortowny.ui.L;
@@ -50,13 +51,17 @@ public final class AdminMenu {
 		}
 		page.button(t("towns", "⌂ Towns"), (p, v) -> pickTown(p, self));
 		page.button(t("nations", "♛ Nations"), (p, v) -> pickNation(p, self));
+
 		page.button(t("residents", "☺ Residents"), (p, v) -> pickResident(p, self));
-		page.button(t("plot", "▦ This Plot"), (p, v) -> plot(p, self));
-		page.button(t("perms", "⛏ Ranks & Perms"), can(player, "townyperms"), (p, v) -> townyPerms(p, self));
 		page.button(t("eco", "$ Economy"), can(player, "eco.depositall") || can(player, "eco.resetbanks") || can(player, "eco.info") || can(player, "eco.convert")
 			|| can(player, "toggle.townwithdraw") || can(player, "toggle.nationwithdraw"), (p, v) -> eco(p, self));
-		page.button(t("server", "⚙ Server & data"), (p, v) -> server(p, self));
+
+		page.button(t("plot", "▦ This Plot"), (p, v) -> plot(p, self));
+		page.button(t("perms", "⛏ Ranks & Perms"), can(player, "townyperms"), (p, v) -> townyPerms(p, self));
+
 		page.button(t("toggles", "⚙ Global settings"), can(player, "toggle.debug") || player.hasPermission("towny.chat.spy"), (p, v) -> toggles(p, self));
+		page.button(t("server", "⚙ Server & data"), (p, v) -> server(p, self));
+
 		page.button(t("tpplot", "Teleport to a plot"), can(player, "tpplot"), (p, v) -> CommandForm.open(p, t("tpplot", "Teleport to a plot"), null,
 			List.of(Field.word("world", t("f.world", "World"), p.getWorld().getName()), Field.word("x", Component.text("X")), Field.word("z", Component.text("Z"))),
 			m -> "townyadmin tpplot " + m.get("world") + " " + m.get("x") + " " + m.get("z"), false, self));
@@ -91,6 +96,23 @@ public final class AdminMenu {
 		return options;
 	}
 
+	/** Towny only creates NPC residents in /ta set mayor [town] npc, so adding one needs that permission too. */
+	private static boolean canAddNpc(Player player) {
+		return can(player, "town.add") && can(player, "set.mayor");
+	}
+
+	/**
+	 * For 'npc', creates an NPC resident and gives its name, for the usual add command; anything else is given back as it
+	 * is. No Towny command creates an NPC that isn't a mayor, so this uses Towny's API. If the add command then fails,
+	 * Towny itself clears away NPCs without a town.
+	 */
+	private static String npcOr(Player player, String names) {
+		if (!names.equalsIgnoreCase("npc") || !canAddNpc(player))
+			return names;
+		Resident npc = ResidentUtil.createAndGetNPCResident();
+		return npc == null ? names : npc.getName();
+	}
+
 	private static void town(Player player, Town town, Runnable back) {
 		Runnable self = () -> town(player, town, back);
 		String base = "townyadmin town " + town.getName();
@@ -99,9 +121,10 @@ public final class AdminMenu {
 			"mayor", Tw.nameOr(town.getMayor(), "-"), "res", town.getNumResidents(), "plots", town.getNumTownBlocks(),
 			"nation", Tw.nameOr(town.getNationOrNull(), "-")));
 		page.button(t("town.view", "Open town page"), (p, v) -> TownMenu.open(p, town, self));
-		page.button(t("town.add", "Add residents"), can(player, "town.add"), (p, v) -> CommandForm.open(p, t("town.add", "Add residents"),
-			t("names.hint", "<gray>One or more player names, separated by spaces."),
-			List.of(Field.text("names", t("f.players", "Players"))), m -> base + " add " + m.get("names"), false, self));
+		page.button(t("town.add", "Add a resident"), can(player, "town.add"), (p, v) -> CommandForm.open(p, t("town.add", "Add a resident"),
+			canAddNpc(p) ? t("town.add.hint.npc", "<gray>A player name, or 'npc' to add a new NPC resident.")
+				: t("town.add.hint", "<gray>A player name."),
+			List.of(Field.text("names", t("f.resident", "Resident"))), m -> base + " add " + npcOr(p, m.get("names")), false, self));
 		page.button(t("town.kick", "Kick a resident"), can(player, "town.kick"), (p, v) -> Pickers.pick(p, t("town.kick", "Kick a resident"), null,
 			Tw.residentOptions(town.getResidents()), 0, null, self, (pl, name) -> Act.of(base + " kick " + name)
 				.check(() -> !town.hasResident(name)).ok(L.t("res.kick.ok", "<name> was removed from the town.", "name", name)).back(self).run(pl)));
@@ -207,9 +230,9 @@ public final class AdminMenu {
 		page.line(t("nation.info", "Leader <white><king></white> • Capital <white><capital></white> • <towns> towns",
 			"king", Tw.nameOr(nation.getKing(), "-"), "capital", Tw.nameOr(nation.getCapital(), "-"), "towns", nation.getNumTowns()));
 		page.button(t("nation.view", "Open nation page"), (p, v) -> NationMenu.open(p, nation, self));
-		page.button(t("nation.add", "Add towns"), can(player, "nation.add"), (p, v) -> CommandForm.open(p, t("nation.add", "Add towns"),
-			t("tnames.hint", "<gray>One or more town names, separated by spaces."),
-			List.of(Field.text("names", t("f.towns", "Towns"))), m -> base + " add " + m.get("names"), false, self));
+		page.button(t("nation.add", "Add a town"), can(player, "nation.add"), (p, v) -> CommandForm.open(p, t("nation.add", "Add a town"),
+			t("nation.add.hint", "<gray>A town name."),
+			List.of(Field.text("names", t("f.town", "Town"))), m -> base + " add " + m.get("names"), false, self));
 		page.button(t("nation.kick", "Remove a town"), can(player, "nation.kick"), (p, v) -> Pickers.pick(p, t("nation.kick", "Remove a town"), null,
 			Tw.townOptions(nation::hasTown), 0, null, self, (pl, name) -> Act.of(base + " kick " + name)
 				.check(() -> !nation.hasTown(name)).ok(L.t("nation.town.kick.ok", "<name> was removed from the nation.", "name", name)).back(self).run(pl)));

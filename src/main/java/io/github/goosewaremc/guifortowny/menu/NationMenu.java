@@ -7,15 +7,12 @@ import com.palmergames.bukkit.towny.TownyFormatter;
 import com.palmergames.bukkit.towny.object.Nation;
 import com.palmergames.bukkit.towny.object.Resident;
 import com.palmergames.bukkit.towny.object.Town;
-import io.github.goosewaremc.guifortowny.GUIForTowny;
 import io.github.goosewaremc.guifortowny.action.Act;
-import io.github.goosewaremc.guifortowny.ui.Args;
 import io.github.goosewaremc.guifortowny.ui.Forms;
 import io.github.goosewaremc.guifortowny.ui.L;
 import io.github.goosewaremc.guifortowny.ui.Page;
 import io.github.goosewaremc.guifortowny.ui.Pickers;
 import net.kyori.adventure.text.Component;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
@@ -63,7 +60,7 @@ public final class NationMenu {
 			(p, v) -> Forms.name(p, L.t("nonation.new.title", "Create a nation"),
 				L.t("nonation.new.body", "<gray>Your town becomes the capital."), L.t("nonation.new.label", "Nation name"), self,
 				(pl, name) -> Act.of("nation new " + name)
-					.confirm(Tw.eco() ? L.t("nation.new.confirm", "Found the nation <name>? It costs <price>.", "name", name, "price", Tw.money(TownySettings.getNewNationPrice())) : null)
+					.confirm(Tw.eco() ? L.t("nation.new.confirm", "Found the nation <name>? It costs <price> from your town bank.", "name", name, "price", Tw.money(TownySettings.getNewNationPrice())) : null)
 					.check(() -> Tw.sameName(res.getNationOrNull(), name))
 					.ok(L.t("nonation.new.ok", "The Nation of <name> has been created.", "name", name))
 					.back(self).then(toMyNation).run(pl)));
@@ -101,10 +98,8 @@ public final class NationMenu {
 		}
 		// Towny's own status screen (what /nation shows in chat) goes at the top. Like Towny, build it off the
 		// main thread, because it asks the economy plugin for the bank balance.
-		Bukkit.getAsyncScheduler().runNow(GUIForTowny.get(), task -> {
-			Component status = TownyFormatter.getStatus(nation, player).getFormattedStatusScreen();
-			GUIForTowny.sync(player, () -> show(page, player, nation, self, back, status));
-		});
+		Page.load(player, () -> TownyFormatter.getStatus(nation, player).getFormattedStatusScreen(),
+			status -> show(page, player, nation, self, back, status));
 	}
 
 	private static void show(Page page, Player player, Nation nation, Runnable self, Runnable back, Component status) {
@@ -125,25 +120,23 @@ public final class NationMenu {
 		if (own) {
 			// Fixed layout, two per row: buttons the player can't use are greyed out rather than removed.
 			page.button(Tw.spawnAt(nation), (p, v) -> Tw.spawn(p, "nation spawn", self).run(p));
-			page.button(L.t("nation.say", "✎ Message nation"), Tw.can(player, "nation.say"), (p, v) -> Forms.text(p, L.t("nation.say.title", "Message your nation"), null,
-				L.t("town.say.label", "Message"), "", 256, false, self, (pl, msg) -> {
-					String text = Args.text(msg);
-					if (text.isEmpty()) self.run();
-					else Act.of("nation say " + text).replyIsEcho().ok(L.t("nation.say.sent", "Nation message sent.")).back(self).run(pl);
-				}));
-
-			page.button(L.t("nation.bank", "$ Bank"), (p, v) -> bank(p, nation, self));
 			page.button(L.t("nation.board", "✎ Change Board"), Tw.can(player, "nation.set.board"), (p, v) -> Setting.board(p, nation::getBoard, "nation set board", self));
+
+			page.button(L.t("nation.invite", "<green>✉ Invite Towns"), Tw.canAny(player, "nation.invite.add", "nation.invite.sent"), (p, v) -> invites(p, nation, self));
+			page.button(L.t("nation.bank", "$ Bank"), (p, v) -> bank(p, nation, self));
+
+			page.button(L.t("nation.relbtn.own", "<green>⚔ Allies & enemies"), (p, v) -> relations(p, nation, true, self));
+			page.button(L.t("nation.ranks", "★ Ranks"), (p, v) -> ranks(p, nation, self));
 
 			page.button(L.t("nation.toggles", "⚖ Nation rules"), Tw.canAny(player, "nation.toggle.neutral", "nation.toggle.public", "nation.toggle.open",
 				"nation.toggle.taxpercent"), (p, v) -> toggles(p, nation, self));
-			page.button(L.t("nation.relbtn.own", "<green>⚔ Allies & enemies"), (p, v) -> relations(p, nation, true, self));
-
-			page.button(L.t("nation.ranks", "★ Ranks"), (p, v) -> ranks(p, nation, self));
 			page.button(L.t("nation.settings", "⚙ Settings"), Tw.canAny(player, "nation.set.name", "nation.set.tag", "nation.set.taxes", "nation.set.conqueredtax",
 				"nation.set.spawncost", "nation.set.taxpercentcap", "nation.set.mapcolor", "nation.set.capital", "nation.set.spawn"), (p, v) -> settings(p, nation, self));
 
-			page.button(L.t("nation.invite", "<green>✉ Invite Towns"), Tw.canAny(player, "nation.invite.add", "nation.invite.sent"), (p, v) -> invites(p, nation, self));
+			page.button(L.t("nation.merge", "<green>⚭ Merge other nation in"), Tw.can(player, "nation.merge"), (p, v) -> Pickers.pick(p, L.t("nation.merge", "Merge other nation in"),
+				L.t("nation.merge.hint", "<gray>The other nation's leader has to accept."), Tw.nationOptions(n -> !n.equals(nation)), 0, null, self,
+				(pl, name) -> Act.of("nation merge " + name)
+					.confirm(L.t("nation.merge.confirm", "Merge <name> into your nation? Its leader will be asked to accept.", "name", name)).back(self).run(pl)));
 			page.button(L.t("nation.sanctions", "<red>Sanctioned towns"), Tw.can(player, "nation.sanctiontown"), (p, v) -> ManagedList.open(p, new ManagedList.Spec(
 				L.t("nation.sanctions.title", "Sanctioned towns"),
 				L.t("nation.sanctions.hint", "<gray>Sanctioned towns can't join your nation and are treated as outsiders."),
@@ -155,10 +148,6 @@ public final class NationMenu {
 					return t != null && nation.hasSanctionedTown(t);
 				}, null), self));
 
-			page.button(L.t("nation.merge", "<green>⚭ Merge other nation in"), Tw.can(player, "nation.merge"), (p, v) -> Pickers.pick(p, L.t("nation.merge", "Merge other nation in"),
-				L.t("nation.merge.hint", "<gray>The other nation's leader has to accept."), Tw.nationOptions(n -> !n.equals(nation)), 0, null, self,
-				(pl, name) -> Act.of("nation merge " + name)
-					.confirm(L.t("nation.merge.confirm", "Merge <name> into your nation? Its leader will be asked to accept.", "name", name)).back(self).run(pl)));
 			// Last: the leader can delete the nation; another town's mayor can take their town out of it.
 			if (!nation.isKing(res) && myTown != null && res.isMayor() && !nation.isCapital(myTown))
 				page.button(L.t("nation.leave", "<red>Leave the nation"), Tw.can(player, "nation.leave"), (p, v) -> Act.of("nation leave")
@@ -253,9 +242,9 @@ public final class NationMenu {
 					Nation other = Tw.nation(n);
 					return other != null && nation.hasEnemy(other);
 				}, null), self));
-			page.button(L.t("nation.rel.sent", "✉ Alliance Requests Sent (<n>)", "n", nation.getSentAllyInvites().size()),
+			page.button(L.t("nation.rel.sent", "✉ Ally requests sent (<n>)", "n", nation.getSentAllyInvites().size()),
 				Tw.can(player, "nation.ally.sent"), (p, v) -> InviteMenu.allySent(p, nation, self));
-			page.button(L.t("nation.rel.received", "✉ Alliance Requests Received (<n>)", "n", allyRequests(nation).size()),
+			page.button(L.t("nation.rel.received", "✉ Ally requests received (<n>)", "n", allyRequests(nation).size()),
 				Tw.canAny(player, "nation.ally.received", "nation.ally.accept", "nation.ally.deny"), (p, v) -> InviteMenu.allyReceived(p, nation, self));
 		}
 		page.open(player);

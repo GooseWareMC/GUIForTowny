@@ -7,13 +7,11 @@ import com.palmergames.bukkit.towny.object.comparators.ComparatorCaches;
 import com.palmergames.bukkit.towny.object.comparators.ComparatorType;
 import com.palmergames.bukkit.util.ChatTools;
 import com.palmergames.util.Pair;
-import io.github.goosewaremc.guifortowny.GUIForTowny;
 import io.github.goosewaremc.guifortowny.action.Act;
 import io.github.goosewaremc.guifortowny.ui.L;
 import io.github.goosewaremc.guifortowny.ui.Page;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
@@ -89,10 +87,8 @@ public final class GovList {
 		boolean permitted = random ? allowed(player, kind, "residents") : state.sort != null;
 		String sort = random ? "residents" : state.sort;
 
-		Bukkit.getAsyncScheduler().runNow(GUIForTowny.get(), task -> {
-			List<Pair<UUID, Component>> rows = permitted ? rows(kind, state, sort, random) : List.of();
-			GUIForTowny.sync(player, () -> render(page, player, kind, state, sort, random, permitted, rows, self, extraButtons));
-		});
+		Page.load(player, () -> permitted ? rows(kind, state, sort, random) : List.<Pair<UUID, Component>>of(),
+			rows -> render(page, player, kind, state, sort, random, permitted, rows, self, extraButtons));
 	}
 
 	private static List<Pair<UUID, Component>> rows(Kind kind, State state, String sort, boolean random) {

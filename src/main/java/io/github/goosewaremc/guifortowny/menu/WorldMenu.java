@@ -107,17 +107,18 @@ public final class WorldMenu {
 				.ok(L.t("setting.renamed", "Renamed to <name>.", "name", name)).back(self).run(pl)));
 
 		InfoMenu.prices(page, self);
-		InfoMenu.version(page, player, self);
-
-		page.button(L.t("world.toggles", "⚖ World rules"), !toggles.isEmpty(), (p, v) -> Forms.toggles(p, L.t("world.toggles", "⚖ World rules"),
-				L.t("world.toggles.hint", "<gray>These apply to <world>.", "world", world.getName()), toggles, self, null));
 		// The wilderness lists sit with the other lists; anyone can read them, saving needs /townyworld set.
 		InfoMenu.lists(page, world, self,
 			(pg, back) -> pg.button(L.t("world.wildignore", "▣ Wilderness ignored blocks"), (p, v) -> wildIgnore(p, world, base, set, back)),
 			(pg, back) -> pg.button(L.t("world.wildregen", "♻ Wilderness regen. entities"), (p, v) -> wildRegen(p, world, base, set, back)));
 
+		page.button(L.t("world.toggles", "⚖ World rules"), !toggles.isEmpty(), (p, v) -> Forms.toggles(p, L.t("world.toggles", "⚖ World rules"),
+				L.t("world.toggles.hint", "<gray>These apply to <world>.", "world", world.getName()), toggles, self, null));
 		page.button(L.t("world.wildperm", "⛏ Wilderness permissions"), set, (p, v) -> wildPerms(p, world, base, self));
+
 		page.button(L.t("world.minadj", "⚙ Minimum adjacency"), set, (p, v) -> minAdjacency(p, world, base, self));
+		InfoMenu.version(page, player, self);
+
 		page.button(L.t("world.usedefault", "<red>Reset to config defaults"), set, (p, v) -> Act.of(base + " set usedefault")
 			.confirm(L.t("world.usedefault", "<red>Reset to config defaults"),
 				L.t("world.usedefault.confirm", "Restore <name>'s settings from the config?", "name", world.getName()))

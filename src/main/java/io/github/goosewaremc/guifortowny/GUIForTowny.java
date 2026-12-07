@@ -29,6 +29,7 @@ public final class GUIForTowny extends JavaPlugin {
 
 		runner = new ActionRunner(this);
 		getServer().getPluginManager().registerEvents(runner, this);
+		getServer().getPluginManager().registerEvents(new JoinMessage(this), this);
 
 		getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
 			event.registrar().register("guifortowny", "Open the GUI for Towny", List.of("gft"), new GftCommand(this)));

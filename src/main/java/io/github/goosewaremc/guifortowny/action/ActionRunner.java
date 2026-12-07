@@ -60,6 +60,8 @@ public final class ActionRunner implements Listener {
 		long screen;
 		/** Towny's replies to the player for this action, oldest first. */
 		final List<Component> replies = new CopyOnWriteArrayList<>();
+		/** How many of the replies have been put on the screen. Only used on the player's thread. */
+		int shown;
 		/** A redraw of the screen is already queued on the player's thread. */
 		final AtomicBoolean redrawQueued = new AtomicBoolean();
 		/** Towny registered a confirmation for this action, which the GUI accepts a tick later. */
@@ -114,10 +116,12 @@ public final class ActionRunner implements Listener {
 		// Towny only reports replies for players using a GUI.
 		GUIHelper.registerPlayerUsingGUI(player);
 
-		// Replies are shown on the back screen: open it now, so a reply that comes at once has somewhere to go.
+		// Replies are shown on the back screen: open it now. It may take a few ticks to load; replies that come
+		// before it shows are added once it does.
 		if (!act.closeGui && act.back != null)
-			act.back.run();
-		pd.screen = Page.screen(player);
+			openScreen(player, pd, List.of(), act.back);
+		else
+			pd.screen = Page.screen(player);
 		pending.put(uuid, pd);
 
 		for (String command : act.commands())
@@ -154,6 +158,15 @@ public final class ActionRunner implements Listener {
 			queueRedraw(player, pd);
 	}
 
+	/** Opens a screen as the one the action's replies are shown on. Replies it doesn't show yet are added once it's open. */
+	private void openScreen(Player player, Pending pd, List<Component> lines, Runnable screen) {
+		pd.screen = Page.reserveScreen();
+		Page.openAs(pd.screen, lines, screen, () -> {
+			if (pd.replies.size() > pd.shown)
+				queueRedraw(player, pd);
+		});
+	}
+
 	/** Redraws the action's screen with its replies, on the player's thread; replies in the same tick are drawn once. */
 	private void queueRedraw(Player player, Pending pd) {
 		if (!pd.redrawQueued.compareAndSet(false, true))
@@ -172,16 +185,16 @@ public final class ActionRunner implements Listener {
 		if (pending.get(player.getUniqueId()) != pd || pd.confirming || pd.asking)
 			return; // a newer action, or Towny's confirmation is being answered
 		if (pd.screen == 0 || Page.screen(player) != pd.screen)
-			return; // the player has moved to another screen or closed the GUI
+			return; // still loading (openScreen redraws it once it's open), or the player has moved on or closed the GUI
 		List<Component> lines = pd.replies.stream().map(ActionRunner::brighten).toList();
+		pd.shown = lines.size();
 		Runnable target = pd.act.then != null && passes(pd.act) ? pd.act.then : pd.act.back;
 		if (target != null) {
-			Page.notice(player, lines);
-			target.run();
+			openScreen(player, pd, lines, target);
 		} else {
 			new Page(L.t("result.title", "<gold>Towny")).lines(lines).open(player);
+			pd.screen = Page.screen(player);
 		}
-		pd.screen = Page.screen(player);
 	}
 
 	/** Towny fires its spawn events only once every check has passed; MONITOR, so no other plugin can still cancel it. */
@@ -206,7 +219,7 @@ public final class ActionRunner implements Listener {
 		for (Component reply : pd.replies)
 			player.sendMessage(reply);
 		GUIForTowny.sync(player, () -> {
-			if (Page.screen(player) == pd.screen)
+			if (Page.screen(player) <= pd.screen) // not a newer screen; the action's own may still be loading
 				Page.close(player);
 		});
 	}
@@ -307,7 +320,7 @@ public final class ActionRunner implements Listener {
 	@EventHandler
 	public void onQuit(PlayerQuitEvent event) {
 		pending.remove(event.getPlayer().getUniqueId());
-		Page.closed(event.getPlayer());
+		Page.forget(event.getPlayer());
 		GUIHelper.unregisterPlayerUsingGUI(event.getPlayer());
 	}
 }

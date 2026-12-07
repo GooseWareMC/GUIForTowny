@@ -13,7 +13,6 @@ import com.palmergames.bukkit.towny.object.Translator;
 import com.palmergames.bukkit.towny.object.WorldCoord;
 import com.palmergames.bukkit.towny.object.jail.Jail;
 import com.palmergames.bukkit.towny.permissions.TownyPerms;
-import io.github.goosewaremc.guifortowny.GUIForTowny;
 import io.github.goosewaremc.guifortowny.action.Act;
 import io.github.goosewaremc.guifortowny.ui.Args;
 import io.github.goosewaremc.guifortowny.ui.Forms;
@@ -24,7 +23,6 @@ import io.papermc.paper.registry.data.dialog.input.DialogInput;
 import io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
@@ -157,10 +155,8 @@ public final class TownMenu {
 		}
 		// Towny's own status screen (what /town shows in chat) goes at the top. Like Towny, build it off the
 		// main thread, because it asks the economy plugin for the bank balance.
-		Bukkit.getAsyncScheduler().runNow(GUIForTowny.get(), task -> {
-			Component status = TownyFormatter.getStatus(town, player).getFormattedStatusScreen();
-			GUIForTowny.sync(player, () -> show(page, player, town, self, back, status));
-		});
+		Page.load(player, () -> TownyFormatter.getStatus(town, player).getFormattedStatusScreen(),
+			status -> show(page, player, town, self, back, status));
 	}
 
 	private static void show(Page page, Player player, Town town, Runnable self, Runnable back, Component status) {
@@ -181,42 +177,36 @@ public final class TownMenu {
 		if (own) {
 			// Fixed layout, two per row: buttons the player can't use are greyed out rather than removed.
 			page.button(Tw.spawnAt(town), (p, v) -> Tw.spawn(p, "town spawn", self).run(p));
-			page.button(L.t("town.say", "✎ Message town"), Tw.can(player, "town.say"), (p, v) -> Forms.text(p, L.t("town.say.title", "Message your town"), null,
-				L.t("town.say.label", "Message"), "", 256, false, self, (pl, msg) -> {
-					String text = Args.text(msg);
-					if (text.isEmpty()) self.run();
-					else Act.of("town say " + text).replyIsEcho().ok(L.t("town.say.sent", "Town message sent.")).back(self).run(pl);
-				}));
-
-			page.button(L.t("town.bank", "$ Bank"), (p, v) -> bank(p, town, self));
 			page.button(L.t("town.board", "✎ Change Board"), Tw.can(player, "town.set.board"), (p, v) -> Setting.board(p, town::getBoard, "town set board", self));
+
+			page.button(L.t("town.invite", "<green>✉ Invite Players"), Tw.canAny(player, "town.invite.add", "town.invite.sent"), (p, v) -> invites(p, town, self));
+			page.button(L.t("town.bank", "$ Bank"), (p, v) -> bank(p, town, self));
+
+			page.button(L.t("town.land", "<green>▦ Claims"), Tw.canAny(player, "town.claim.town", "town.claim.outpost", "town.claim.town.multiple",
+				"town.claim.fill", "town.unclaim", "town.buy.bonus", "town.takeoverclaim"),
+				(p, v) -> land(p, town, self));
+			page.button(L.t("town.people", "★ Ranks, outlaws & trust"), (p, v) -> people(p, town, self));
 
 			page.button(L.t("town.toggles", "⚖ Town rules"), Tw.canAny(player, "town.toggle.pvp", "town.toggle.public", "town.toggle.open",
 				"town.toggle.explosion", "town.toggle.fire", "town.toggle.mobs", "town.toggle.taxpercent", "town.toggle.neutral", "town.toggle.nationzone"),
 				(p, v) -> toggles(p, town, self));
-			page.button(L.t("town.land", "<green>▦ Claims"), Tw.canAny(player, "town.claim.town", "town.claim.outpost", "town.claim.town.multiple",
-				"town.claim.fill", "town.unclaim", "town.buy.bonus", "town.takeoverclaim"),
-				(p, v) -> land(p, town, self));
-
 			page.button(L.t("town.settings", "⛏ Permissions & settings"), Tw.canAny(player, "town.set.perm", "town.set.name", "town.set.tag", "town.set.taxes",
 				"town.set.plottax", "town.set.shoptax", "town.set.embassytax", "town.set.plotprice", "town.set.shopprice", "town.set.embassyprice",
 				"town.set.spawncost", "town.set.taxpercentcap", "town.set.mapcolor", "town.set.homeblock", "town.set.spawn", "town.set.outpost"), (p, v) -> settings(p, town, self));
-			page.button(L.t("town.people", "★ Ranks, outlaws & trust"), (p, v) -> people(p, town, self));
 
-			page.button(L.t("town.invite", "<green>✉ Invite Players"), Tw.canAny(player, "town.invite.add", "town.invite.sent"), (p, v) -> invites(p, town, self));
+			page.button(L.t("town.outposts", "➜ Spawn at Outpost"), town.hasOutpostSpawn() && Tw.can(player, "town.outpost.list"), (p, v) -> outposts(p, town, self));
 			page.button(L.t("town.jail", "⛓ Jail"), Tw.canAny(player, "town.jail", "town.unjail", "town.jail.list", "town.set.primaryjail"),
 				(p, v) -> jail(p, town, self));
 
-			page.button(L.t("town.outposts", "➜ Spawn at Outpost"), town.hasOutpostSpawn() && Tw.can(player, "town.outpost.list"), (p, v) -> outposts(p, town, self));
 			page.button(L.t("town.merge", "<green>⚭ Merge other town in"), Tw.can(player, "town.merge"), (p, v) -> Pickers.pick(p, L.t("town.merge", "Merge other town in"),
 				L.t("town.merge.hint", "<gray>The other town's mayor has to accept."), Tw.townOptions(t -> !t.equals(town)), 0, null, self,
 				(pl, name) -> Act.of("town merge " + name)
 					.confirm(L.t("town.merge.confirm", "Merge <name> into your town? Its mayor will be asked to accept.", "name", name)).back(self).run(pl)));
-
 			page.button(L.t("town.purge", "<red>Remove inactive residents"), Tw.can(player, "town.purge"), (p, v) -> Forms.amount(p, L.t("town.purge", "Remove inactive residents"),
 				L.t("town.purge.hint", "<gray>Residents who haven't logged in for this many days are removed."), L.t("town.purge.days", "Days"),
 				30.0, true, self, (pl, days) -> Act.of("town purge " + Args.num(days))
 					.confirm(L.t("town.purge.confirm", "Kick every resident who hasn't been online for <days> days?", "days", Args.num(days))).back(self).run(pl)));
+
 			page.button(L.t("town.cede", "<red>Give plot to another town"), Tw.can(player, "town.cede.plot"), (p, v) -> Pickers.pick(p, L.t("town.cede", "Give plot to another town"),
 				null, Tw.townOptions(t -> !t.equals(town)), 0, null, self, (pl, name) -> Act.of("town cede plot " + name)
 					.confirm(L.t("town.cede.confirm", "Give this plot to <name>? Its mayor will be asked to accept.", "name", name)).back(self).run(pl)));
@@ -500,7 +490,7 @@ public final class TownMenu {
 	static void baltop(Player player, String name, java.util.function.Supplier<List<Resident>> members, Runnable back) {
 		List<Resident> list = new ArrayList<>(members.get());
 		// Balances can come from the economy plugin, so read them off the main thread, like Towny does.
-		Bukkit.getAsyncScheduler().runNow(GUIForTowny.get(), task -> {
+		Page.load(player, () -> {
 			Map<Resident, Double> money = new java.util.HashMap<>();
 			for (Resident r : list) {
 				double v;
@@ -512,16 +502,16 @@ public final class TownMenu {
 				money.put(r, v);
 			}
 			list.sort(java.util.Comparator.comparingDouble((Resident r) -> money.get(r)).reversed());
-			GUIForTowny.sync(player, () -> {
-				Page page = new Page(L.t("bank.baltop.title", "<gold><name>: richest members", "name", name)).back(back);
-				int rank = 0;
-				for (Resident r : list)
-					page.line(L.t("info.top.line", "<gray><rank>.</gray> <white><name></white> <gray>— <value>",
-						"rank", ++rank, "name", r.getName(), "value", Tw.money(money.get(r))));
-				if (list.isEmpty())
-					page.line(L.t("info.top.empty", "<gray>(none)"));
-				page.open(player);
-			});
+			return money;
+		}, money -> {
+			Page page = new Page(L.t("bank.baltop.title", "<gold><name>: richest members", "name", name)).back(back);
+			int rank = 0;
+			for (Resident r : list)
+				page.line(L.t("info.top.line", "<gray><rank>.</gray> <white><name></white> <gray>— <value>",
+					"rank", ++rank, "name", r.getName(), "value", Tw.money(money.get(r))));
+			if (list.isEmpty())
+				page.line(L.t("info.top.empty", "<gray>(none)"));
+			page.open(player);
 		});
 	}
 
@@ -580,7 +570,9 @@ public final class TownMenu {
 		toggle(toggles, player, "mobs", L.t("town.toggle.mobs", "Hostile mobs"), town::hasMobs);
 		toggle(toggles, player, "taxpercent", L.t("town.toggle.taxpercent", "Tax is a percentage"), town::isTaxPercentage);
 		toggle(toggles, player, "neutral", L.t("town.toggle.neutral", "Peaceful"), town::isNeutral);
-		toggle(toggles, player, "nationzone", L.t("town.toggle.nationzone", "Nation zone"), town::isNationZoneEnabled);
+		// As /town toggle nationzone: only for a town that has a nation zone.
+		if (town.getNationZoneSize() >= 1)
+			toggle(toggles, player, "nationzone", L.t("town.toggle.nationzone", "Nation zone"), town::isNationZoneEnabled);
 		Forms.toggles(player, L.t("town.toggles.title", "<gold><name>: rules", "name", town.getName()),
 			L.t("town.toggles.hint", "<gray>Tick what should be on, then save. Some changes cost money or have a cooldown."), toggles, back, null);
 	}

@@ -109,6 +109,7 @@ public final class ResidentMenu {
 			Setting.text(page, player, "resident.set.about", L.t("res.setabout", "✎ About me"), me::getAbout, 160, true, "resident set about", "clear", self);
 		else
 			page.button(L.t("res.setabout", "✎ About me"), false, (p, v) -> {});
+		page.button(L.t("res.myplots", "▦ My plots"), (p, v) -> myPlots(p, me, self));
 		page.button(L.t("res.myplots.rules", "⚖ My plot rules"),
 			Tw.canAny(player, "resident.toggle.pvp", "resident.toggle.fire", "resident.toggle.explosion", "resident.toggle.mobs"), (p, v) -> {
 				List<Forms.Toggle> toggles = new ArrayList<>();
@@ -118,7 +119,6 @@ public final class ResidentMenu {
 				addPlotToggle(toggles, p, me, "mobs", L.t("res.toggle.mobs", "Hostile mobs"));
 				Forms.toggles(p, L.t("res.myplots.rules.title", "Rules for plots you own"), null, toggles, self, null);
 			});
-		page.button(L.t("res.myplots", "▦ My plots"), (p, v) -> myPlots(p, me, self));
 		page.button(L.t("res.perms", "⛏ My plot permissions"), Tw.can(player, "resident.set.perm"), (p, v) -> PermGrid.open(p,
 			L.t("res.perms.title", "Permissions for plots you own"), me::getPermissions, PermGrid.RESIDENT_WORDS, "resident set perm", self));
 		page.button(L.t("res.settings", "⚙ Settings"), (p, v) -> settings(p, me, self));

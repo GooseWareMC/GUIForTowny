@@ -14,6 +14,7 @@ import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
@@ -23,6 +24,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /** Builder for one GUI screen: a title, some text, optional inputs and a grid of buttons. */
 @SuppressWarnings("UnstableApiUsage")
@@ -174,7 +177,10 @@ public final class Page {
 		NOTICES.put(player.getUniqueId(), new Notice(List.copyOf(lines), System.currentTimeMillis() + NOTICE_MILLIS));
 	}
 
-	/** The screen each player is looking at: a number that is new every time a screen is opened. */
+	/**
+	 * The screen each player is looking at: a number that is new every time a screen is opened. Closing the GUI
+	 * takes a number too, stored as a negative, so a screen still loading from before then can be told apart.
+	 */
 	private static final Map<UUID, Long> SCREENS = new ConcurrentHashMap<>();
 	private static final AtomicLong NEXT_SCREEN = new AtomicLong();
 
@@ -183,7 +189,52 @@ public final class Page {
 	 * number, so opening the same screen again counts as a different screen. Read it on the player's own thread.
 	 */
 	public static long screen(Player player) {
-		return SCREENS.getOrDefault(player.getUniqueId(), 0L);
+		return Math.max(0L, SCREENS.getOrDefault(player.getUniqueId(), 0L));
+	}
+
+	/** A screen being opened with a number reserved for it, the lines for the bottom of it, and what to run once it's shown. */
+	private record Opening(long number, List<Component> notice, Runnable onOpen) {}
+
+	/** The opening in progress on this thread; {@link #load} carries it over to when the screen has loaded. */
+	private static final ThreadLocal<Opening> OPENING = new ThreadLocal<>();
+
+	/** Reserves the number of a screen that's about to be opened with {@link #openAs}. */
+	public static long reserveScreen() {
+		return NEXT_SCREEN.incrementAndGet();
+	}
+
+	/**
+	 * Opens a screen under a reserved number. Many screens load off the main thread and only show some ticks later, so
+	 * {@link #screen} gives this number only once the screen is showing; {@code onOpen} is run then. If the player
+	 * has been shown a newer screen or closed the GUI by then, the screen isn't opened.
+	 */
+	public static void openAs(long number, List<Component> notice, Runnable screen, Runnable onOpen) {
+		within(new Opening(number, List.copyOf(notice), onOpen), screen);
+	}
+
+	/**
+	 * Fetches what a screen shows off the main thread, then continues on the player's thread. Screens must load this
+	 * way (not with the scheduler directly), so one opened with {@link #openAs} keeps its number.
+	 */
+	public static <T> void load(Player player, Supplier<T> fetch, Consumer<T> then) {
+		Opening opening = OPENING.get();
+		Bukkit.getAsyncScheduler().runNow(GUIForTowny.get(), task -> {
+			T fetched = fetch.get();
+			GUIForTowny.sync(player, () -> within(opening, () -> then.accept(fetched)));
+		});
+	}
+
+	private static void within(@Nullable Opening opening, Runnable task) {
+		Opening before = OPENING.get();
+		OPENING.set(opening);
+		try {
+			task.run();
+		} finally {
+			if (before == null)
+				OPENING.remove();
+			else
+				OPENING.set(before);
+		}
 	}
 
 	/** Closes the GUI. Always close it this way (not with {@link Player#closeDialog()}), so the GUI knows it's closed. */
@@ -192,14 +243,25 @@ public final class Page {
 		player.closeDialog();
 	}
 
-	/** Records that the player's GUI has gone (they quit, died, or it was closed some other way). */
+	/** Records that the player's GUI has gone (they died, or it was closed some other way). */
 	public static void closed(Player player) {
+		SCREENS.put(player.getUniqueId(), -NEXT_SCREEN.incrementAndGet());
+	}
+
+	/** Forgets a player who quit. */
+	public static void forget(Player player) {
 		SCREENS.remove(player.getUniqueId());
+		NOTICES.remove(player.getUniqueId());
 	}
 
 	public void open(Player player) {
-		SCREENS.put(player.getUniqueId(), NEXT_SCREEN.incrementAndGet());
+		Opening opening = OPENING.get();
+		if (opening != null && Math.abs(SCREENS.getOrDefault(player.getUniqueId(), 0L)) > opening.number())
+			return; // while this screen was loading, the player was shown a newer one or closed the GUI
+		SCREENS.put(player.getUniqueId(), opening != null ? opening.number() : NEXT_SCREEN.incrementAndGet());
 		Notice notice = NOTICES.remove(player.getUniqueId());
+		if (opening != null && !opening.notice().isEmpty())
+			notice = new Notice(opening.notice(), Long.MAX_VALUE);
 		if (notice != null && notice.until() >= System.currentTimeMillis() && !notice.lines().isEmpty()) {
 			int before = lines.size();
 			// Clicking the result makes it go away: the same screen is shown again without it.
@@ -216,6 +278,8 @@ public final class Page {
 				lines.add(line.clickEvent(dismiss));
 		}
 		player.showDialog(build());
+		if (opening != null)
+			opening.onOpen().run();
 	}
 
 	/** A bold gold heading line, matching the old screen titles. */
