@@ -1,5 +1,6 @@
 package com.goosewaremc.guifortowny.gui.menu;
 
+import com.goosewaremc.guifortowny.events.AllResidentsScreenEvent;
 import com.palmergames.bukkit.towny.TownyUniverse;
 import com.palmergames.bukkit.towny.object.Resident;
 import com.palmergames.bukkit.towny.object.Town;
@@ -100,6 +101,7 @@ public final class ResList {
 		// Towny's own ranking (/towny top land resident); its reply is shown at the bottom of this screen.
 		page.button(LanguageUtil.t("allres.topland", "Top Land Owners"), PermissionUtil.can(player, "towny.top.land"),
 			(p, v) -> Action.of("towny top land resident").back(self).run(p));
+		page.pluginButtons(new AllResidentsScreenEvent(player));
 		page.open(player);
 	}
 

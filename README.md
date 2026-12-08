@@ -11,12 +11,21 @@ A point-and-click interface for Towny, using Minecraft's native dialog screens.
 - Do just about everything Towny can do, without typing commands.
 - Every action goes through Towny, so the normal permissions, costs and rules apply.
 
-## 🔧 Configuration
-- `lang.yml`: change or translate any GUI text
-
 ## 🤝 Contributing
 - Found a bug or have an idea? Please [open an issue](https://github.com/GooseWareMC/GUIForTowny/issues/new/choose).
 - Want to help with the code? See how to [contribute to the plugin](CONTRIBUTING.md).
+
+## 🔌 API
+Other plugins can add their own buttons to the GUI, by listening for these events and calling `addButton`:
+- `TownScreenEvent`: the town screen
+- `NationScreenEvent`: the nation screen
+- `ProfileScreenEvent`: the resident screen for the GUI user
+- `WorldScreenEvent`: the world screen
+- `AdminToolsScreenEvent`: the admin tools screen
+- `AllTownsScreenEvent`: the screen listing all towns
+- `AllNationsScreenEvent`: the screen listing all nations
+- `AllResidentsScreenEvent`: the screen listing all residents
+- `AllWorldsScreenEvent`: the screen listing all worlds
 
 ## 🙏 Credits
 * Designed by Goosius, with input from Llama, Warrior, nozzhka, NeumimTo, and Sulky_While.

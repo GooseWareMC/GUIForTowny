@@ -1,5 +1,6 @@
 package com.goosewaremc.guifortowny.gui.menu;
 
+import com.goosewaremc.guifortowny.events.AdminToolsScreenEvent;
 import com.palmergames.bukkit.towny.TownySettings;
 import com.palmergames.bukkit.towny.TownyUniverse;
 import com.palmergames.bukkit.towny.object.Nation;
@@ -59,7 +60,7 @@ public final class AdminMenu {
 		page.button(t("nations", "♛ Nations"), (p, v) -> pickNation(p, self));
 
 		page.button(t("residents", "☺ Residents"), (p, v) -> pickResident(p, self));
-		page.button(t("eco", "$ Economy"), can(player, "eco.depositall") || can(player, "eco.resetbanks") || can(player, "eco.info") || can(player, "eco.convert")
+		page.button(t("eco", "$ Economy"), can(player, "eco.depositall") || can(player, "eco.resetbanks") || can(player, "eco.convert")
 			|| can(player, "toggle.townwithdraw") || can(player, "toggle.nationwithdraw"), (p, v) -> eco(p, self));
 
 		page.button(t("plot", "▦ This Plot"), (p, v) -> plot(p, self));
@@ -71,6 +72,7 @@ public final class AdminMenu {
 		page.button(t("tpplot", "Teleport to a plot"), can(player, "tpplot"), (p, v) -> CommandForm.open(p, t("tpplot", "Teleport to a plot"), null,
 			List.of(Field.word("world", t("f.world", "World"), p.getWorld().getName()), Field.word("x", Component.text("X")), Field.word("z", Component.text("Z"))),
 			m -> "townyadmin tpplot " + m.get("world") + " " + m.get("x") + " " + m.get("z"), false, self));
+		page.pluginButtons(new AdminToolsScreenEvent(player));
 		page.open(player);
 	}
 
@@ -419,24 +421,20 @@ public final class AdminMenu {
 					case "depositalltowns" -> "Pay <n> into every town bank?";
 					default -> "Pay <n> into every nation bank?";
 				}, "n", m.get("n")), self));
-		page.button(t("eco.resetbanks", "<red>Reset all banks"), can(player, "eco.resetbanks"), (p, v) -> CommandForm.open(p, t("eco.resetbanks", "<red>Reset all banks"),
-			t("eco.resetbanks.hint", "<gray>Optionally the amount to reset them to."),
-			List.of(Field.optional("n", t("f.amountopt", "Amount (optional)"))), m -> "townyadmin eco resetbanks " + m.get("n"),
-			m -> t("eco.resetbanks.confirm", "Set every town and nation bank to <n>?", "n", m.get("n").isEmpty() ? "0" : m.get("n")), self));
-		page.button(t("eco.info", "Account info"), can(player, "eco.info"), (p, v) -> CommandForm.open(p, t("eco.info", "Account info"),
-			t("eco.info.hint", "<gray>Type is town, nation, resident or serveraccount."),
-			List.of(Field.word("type", t("f.type", "Type"), "town"), Field.optional("name", t("f.nameopt", "Name (optional)"))),
-			m -> "townyadmin eco info " + m.get("type") + " " + m.get("name"), false, self));
-		page.button(t("eco.convert", "Convert economy"), can(player, "eco.convert"), (p, v) -> CommandForm.open(p, t("eco.convert", "Convert economy"),
-			t("eco.convert.hint", "<gray>'modern', or the name of the economy plugin to move to."),
-			List.of(Field.word("to", t("f.target", "Target"), "modern")), m -> "townyadmin eco convert " + m.get("to"),
-			m -> t("eco.convert.confirm", "Convert Towny's economy accounts to <to>?", "to", m.get("to")), self));
 		List<ScreenFactory.Toggle> withdrawals = new ArrayList<>();
 		if (can(player, "toggle.townwithdraw"))
 			withdrawals.add(new ScreenFactory.Toggle(t("toggle.townwithdraw", "Town bank withdrawals"), TownySettings::getTownBankAllowWithdrawls, on -> "townyadmin toggle townwithdraw " + (on ? "on" : "off")));
 		if (can(player, "toggle.nationwithdraw"))
 			withdrawals.add(new ScreenFactory.Toggle(t("toggle.nationwithdraw", "Nation bank withdrawals"), TownySettings::getNationBankAllowWithdrawls, on -> "townyadmin toggle nationwithdraw " + (on ? "on" : "off")));
-		page.button(t("withdrawals", "Withdrawals"), !withdrawals.isEmpty(), (p, v) -> ScreenFactory.toggles(t("withdrawals", "Withdrawals"), null, withdrawals, self, null).open(p));
+		page.button(t("withdrawals", "Withdrawal settings"), !withdrawals.isEmpty(), (p, v) -> ScreenFactory.toggles(t("withdrawals", "Withdrawal settings"), null, withdrawals, self, null).open(p));
+		page.button(t("eco.resetbanks", "<red>Reset all banks"), can(player, "eco.resetbanks"), (p, v) -> CommandForm.open(p, t("eco.resetbanks", "<red>Reset all banks"),
+			t("eco.resetbanks.hint", "<gray>Optionally the amount to reset them to."),
+			List.of(Field.optional("n", t("f.amountopt", "Amount (optional)"))), m -> "townyadmin eco resetbanks " + m.get("n"),
+			m -> t("eco.resetbanks.confirm", "Set every town and nation bank to <n>?", "n", m.get("n").isEmpty() ? "0" : m.get("n")), self));
+		page.button(t("eco.convert", "<red>Convert economy"), can(player, "eco.convert"), (p, v) -> CommandForm.open(p, t("eco.convert", "<red>Convert economy"),
+			t("eco.convert.hint", "<gray>'modern', or the name of the economy plugin to move to."),
+			List.of(Field.word("to", t("f.target", "Target"), "modern")), m -> "townyadmin eco convert " + m.get("to"),
+			m -> t("eco.convert.confirm", "Convert Towny's economy accounts to <to>?", "to", m.get("to")), self));
 		page.open(player);
 	}
 

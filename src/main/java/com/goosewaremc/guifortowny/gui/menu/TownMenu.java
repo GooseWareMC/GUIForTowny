@@ -1,5 +1,6 @@
 package com.goosewaremc.guifortowny.gui.menu;
 
+import com.goosewaremc.guifortowny.events.AllTownsScreenEvent;
 import com.goosewaremc.guifortowny.events.TownScreenEvent;
 import com.palmergames.bukkit.towny.TownyAPI;
 import com.palmergames.bukkit.towny.TownyUniverse;
@@ -101,6 +102,7 @@ public final class TownMenu {
 				pg.button(LanguageUtil.t("alltowns.nearby", "⌖ Nearby Towns"), PermissionUtil.can(player, "town.nearby"), (p, v) -> nearby(p, self));
 				pg.button(LanguageUtil.t("alltowns.invites", "<green>Town Join Invites"), (p, v) -> InviteMenu.townJoin(p, self));
 				foundOrJoinButtons(pg, player, res, self);
+				pg.pluginButtons(new AllTownsScreenEvent(player));
 			});
 	}
 

@@ -1,5 +1,6 @@
 package com.goosewaremc.guifortowny.gui.menu;
 
+import com.goosewaremc.guifortowny.events.AllNationsScreenEvent;
 import com.goosewaremc.guifortowny.events.NationScreenEvent;
 import com.palmergames.bukkit.towny.TownyUniverse;
 import com.palmergames.bukkit.towny.TownySettings;
@@ -80,6 +81,7 @@ public final class NationMenu {
 			pg -> {
 				pg.button(LanguageUtil.t("allnations.invites", "<green>Nation Join Invites"), (p, v) -> InviteMenu.nationJoin(p, self));
 				foundOrJoinButtons(pg, player, res, self);
+				pg.pluginButtons(new AllNationsScreenEvent(player));
 			});
 	}
 

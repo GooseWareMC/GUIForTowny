@@ -1,5 +1,6 @@
 package com.goosewaremc.guifortowny.gui.menu;
 
+import com.goosewaremc.guifortowny.events.AllWorldsScreenEvent;
 import com.palmergames.bukkit.towny.TownyUniverse;
 import com.palmergames.bukkit.towny.object.Translator;
 import com.palmergames.bukkit.towny.object.TownyWorld;
@@ -96,6 +97,7 @@ public final class WorldList {
 				self.run();
 			});
 		}
+		page.pluginButtons(new AllWorldsScreenEvent(player));
 		page.open(player);
 	}
 
