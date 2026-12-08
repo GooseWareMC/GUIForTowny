@@ -1,6 +1,6 @@
 # GUI For Towny
 
-A point-and-click interface for Towny, using Minecraft's native dialog screens.
+A point-and-click interface for [Towny](https://github.com/TownyAdvanced/Towny), a comprehensive land management and geopolitical solution for Minecraft.
 
 ## 📦 Installation
 - Requires Paper or Folia 1.21.7+, and Towny 0.103.4.0+.
