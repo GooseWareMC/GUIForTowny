@@ -2,14 +2,14 @@
 
 A graphical point-and-click interface for Towny, using Minecraft's native dialog screens.
 
-## 🎮 Usage
-- Press **G** (the *Quick Actions* key) or type **`/gft`**.
+## 📦 Installation
+- Requires Paper or Folia 1.21.7+, and Towny 0.103.4.0+.
+- Download the latest jar from the [Releases page](https://github.com/GooseWareMC/GUIForTowny/releases/latest), put it in your server's `plugins` folder, and restart the server.
+
+## 🚀 Quick Start
+- Press **G** or type **`/gft`**.
 - Do just about everything Towny can do, without typing commands.
 - Every action goes through Towny, so the normal permissions, costs and rules apply.
-
-## 📋 Requirements
-- Paper or Folia 1.21.7+
-- Towny 0.103.4.0+
 
 ## 🔧 Configuration
 - `config.yml`: settings
