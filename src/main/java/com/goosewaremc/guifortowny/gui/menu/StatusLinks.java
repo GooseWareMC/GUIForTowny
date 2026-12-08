@@ -5,6 +5,7 @@ import com.palmergames.bukkit.towny.object.Resident;
 import com.palmergames.bukkit.towny.object.Town;
 import com.goosewaremc.guifortowny.GUIForTowny;
 import com.goosewaremc.guifortowny.gui.actions.Action;
+import com.goosewaremc.guifortowny.utils.EconomyUtil;
 import com.goosewaremc.guifortowny.utils.LanguageUtil;
 import com.goosewaremc.guifortowny.utils.ResidentUtil;
 import com.goosewaremc.guifortowny.utils.NationUtil;
@@ -70,10 +71,9 @@ public final class StatusLinks {
 		String cmd = command.startsWith("/") ? command.substring(1) : command;
 		if (cmd.startsWith("towny:"))
 			cmd = cmd.substring("towny:".length());
-		// Towny's list rows spawn with "-ignore" (skip the spawn-cost confirmation): keep it, but match without it.
-		String ignore = cmd.endsWith(" -ignore") ? " -ignore" : "";
-		if (!ignore.isEmpty())
-			cmd = cmd.substring(0, cmd.length() - ignore.length());
+		// Match without the "-ignore" (pay without asking) that Towny's list rows spawn with; it's added back below.
+		if (cmd.endsWith(" -ignore"))
+			cmd = cmd.substring(0, cmd.length() - " -ignore".length());
 		String[] args = cmd.split(" ");
 		String root = args[0].toLowerCase(Locale.ROOT);
 
@@ -92,7 +92,7 @@ public final class StatusLinks {
 			return switch (args[1].toLowerCase(Locale.ROOT)) {
 				case "reslist" -> () -> TownMenu.residents(player, town, back);
 				case "plots" -> () -> TownMenu.plots(player, town, back);
-				case "spawn" -> () -> Action.of("town spawn " + town.getName() + ignore).spawn().back(back).run(player);
+				case "spawn" -> () -> Action.of("town spawn " + town.getName() + " -ignore").confirm(EconomyUtil.spawnQuestion(player, town)).spawn().back(back).run(player);
 				case "join" -> () -> {
 					Resident me = ResidentUtil.resident(player);
 					if (me == null)
@@ -119,7 +119,7 @@ public final class StatusLinks {
 			return switch (args[1].toLowerCase(Locale.ROOT)) {
 				case "townlist" -> () -> NationMenu.towns(player, nation, back);
 				case "allylist", "enemylist" -> () -> NationMenu.relations(player, nation, own, back);
-				case "spawn" -> () -> Action.of("nation spawn " + nation.getName() + ignore).spawn().back(back).run(player);
+				case "spawn" -> () -> Action.of("nation spawn " + nation.getName() + " -ignore").confirm(EconomyUtil.spawnQuestion(player, nation)).spawn().back(back).run(player);
 				default -> null;
 			};
 		}

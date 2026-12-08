@@ -173,7 +173,7 @@ public final class NationMenu {
 					.check(() -> !TownyUniverse.getInstance().hasNation(nation.getUUID())).ok(LanguageUtil.t("nation.delete.ok", "<name> has been disbanded.", "name", nation.getName()))
 					.back(self).then(() -> Hub.open(p)).run(p));
 		} else {
-			page.button(TextUtil.spawnAt(nation), (p, v) -> Action.of("nation spawn " + nation.getName()).spawn().back(self).run(p));
+			page.button(TextUtil.spawnAt(nation), (p, v) -> Action.of("nation spawn " + nation.getName() + " -ignore").confirm(EconomyUtil.spawnQuestion(p, nation)).spawn().back(self).run(p));
 			page.button(LanguageUtil.t("bank.baltop", "$ Richest members"), EconomyUtil.eco() && PermissionUtil.can(player, "nation.baltop"),
 				(p, v) -> TownMenu.baltop(p, nation.getName(), nation::getResidents, self));
 			if (myTown != null && res.isMayor() && !myTown.hasNation() && nation.isOpen() && PermissionUtil.can(player, "nation.join"))

@@ -255,7 +255,7 @@ public final class TownMenu {
 					.confirm(LanguageUtil.t("town.reclaim.confirm", "Reclaim <name> and become its mayor?", "name", town.getName()))
 					.check(() -> !town.isRuined()).ok(LanguageUtil.t("town.reclaim.ok", "The town is yours again.")).back(self).run(p));
 		} else {
-			page.button(TextUtil.spawnAt(town), (p, v) -> Action.of("town spawn " + town.getName()).spawn().back(self).run(p));
+			page.button(TextUtil.spawnAt(town), (p, v) -> Action.of("town spawn " + town.getName() + " -ignore").confirm(EconomyUtil.spawnQuestion(p, town)).spawn().back(self).run(p));
 			// /t baltop <town>: refused while the player's own town is ruined.
 			Town myTown = res.getTownOrNull();
 			page.button(LanguageUtil.t("bank.baltop", "$ Richest members"), EconomyUtil.eco() && (myTown == null || !myTown.isRuined()),
@@ -739,6 +739,6 @@ public final class TownMenu {
 		List<PickerOptions.Option> options = new ArrayList<>();
 		TownUtil.outposts(town).forEach((number, label) -> options.add(new PickerOptions.Option(String.valueOf(number), Component.text(label), null)));
 		ScreenFactory.pick(LanguageUtil.t("town.outposts.title", "Spawn at Outpost"), LanguageUtil.t("town.outposts.hint", "<gray>Click one to spawn there."),
-			options, 0, null, back, (p, number) -> Action.of("town outpost " + number).spawn().back(back).run(p)).open(player);
+			options, 0, null, back, (p, number) -> Action.of("town outpost -ignore " + number).confirm(EconomyUtil.spawnQuestion(p, town)).spawn().back(back).run(p)).open(player);
 	}
 }
