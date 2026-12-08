@@ -25,7 +25,7 @@ final class JoinMessage implements Listener {
 		Player player = event.getPlayer();
 		player.getScheduler().runDelayed(plugin, task -> {
 			// <key:...> shows the key the player has set for Quick Actions: G, unless they changed it.
-			Component message = L.t("join.message", """
+			Component message = L.t(player, "join.message", """
 				<gold><st>                                                  </st>
 				<gold><bold>  Towny Menu</bold>
 				<yellow>  Press <green><bold>[<key:key.quickActions>]</bold></green> or type <click:run_command:'/gft'><hover:show_text:'Click to open the Towny menu'><green><bold>/gft</bold></green></hover></click> to open it.

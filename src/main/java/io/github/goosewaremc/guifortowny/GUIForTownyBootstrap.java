@@ -1,5 +1,6 @@
 package io.github.goosewaremc.guifortowny;
 
+import io.github.goosewaremc.guifortowny.ui.LangFiles;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.plugin.bootstrap.BootstrapContext;
 import io.papermc.paper.plugin.bootstrap.PluginBootstrap;
@@ -21,7 +22,11 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.jetbrains.annotations.NotNull;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Registers a static dialog in the vanilla "quick actions" tag. Clients open the quick actions
@@ -37,23 +42,50 @@ public final class GUIForTownyBootstrap implements PluginBootstrap {
 
 	@Override
 	public void bootstrap(@NotNull BootstrapContext context) {
+		Map<String, String> text = serverLanguage(context);
 		context.getLifecycleManager().registerEventHandler(RegistryEvents.DIALOG.compose().newHandler(event ->
 			event.registry().register(QUICK_MENU, builder -> builder
 				.base(DialogBase.builder(Component.text("Towny", NamedTextColor.GOLD, TextDecoration.BOLD))
 					.externalTitle(Component.text("Towny"))
 					.canCloseWithEscape(true)
 					.body(List.of(DialogBody.plainMessage(Component.text()
-						.append(tab("Towns", "/gft town"), tab("Nations", "/gft nation"), tab("Residents", "/gft me"),
-							tab("Plots", "/gft plot"), tab("World", "/gft world"), tab("Admin", "/gft admin"))
+						.append(tab(text.getOrDefault("hub.towns", "Towns"), "/gft town"), tab(text.getOrDefault("hub.nations", "Nations"), "/gft nation"),
+							tab(text.getOrDefault("hub.residents", "Residents"), "/gft me"), tab(text.getOrDefault("hub.plots", "Plots"), "/gft plot"),
+							tab(text.getOrDefault("hub.world", "World"), "/gft world"), tab(text.getOrDefault("hub.admin", "Admin"), "/gft admin"))
 						.append(Component.newline())
 						.append(Component.newline())
-						.append(Component.text("Click a section to open it.", NamedTextColor.GRAY))
+						.append(Component.text(text.getOrDefault("quick.hint", "Click a section to open it."), NamedTextColor.GRAY))
 						.build(), 420)))
 					.build())
-				.type(DialogType.notice(ActionButton.builder(Component.text("Close")).width(150).build())))));
+				.type(DialogType.notice(ActionButton.builder(Component.translatable("gui.close")).width(150).build())))));
 
 		context.getLifecycleManager().registerEventHandler(LifecycleEvents.TAGS.preFlatten(RegistryKey.DIALOG).newHandler(event ->
 			event.registrar().addToTag(DialogTagKeys.QUICK_ACTIONS, List.of(TagEntry.valueEntry(QUICK_MENU)))));
+	}
+
+	/**
+	 * This menu is sent to every player alike, so it can't follow each player's language like the rest of the GUI.
+	 * It uses the server's language from Towny's config, read from the file because Towny isn't loaded yet.
+	 * (Its Close button is Minecraft's own text, which each player's client does translate.)
+	 */
+	private static Map<String, String> serverLanguage(BootstrapContext context) {
+		Path data = context.getDataDirectory();
+		Map<String, Map<String, String>> languages = LangFiles.readAll(context.getPluginSource(), data.resolve("lang"),
+			(file, e) -> context.getLogger().warn("Couldn't read language file {}", file, e));
+		String language = "en-US.yml";
+		Map<String, String> text = new HashMap<>();
+		try {
+			Path townyConfig = data.resolveSibling("Towny").resolve("settings").resolve("config.yml");
+			if (Files.exists(townyConfig))
+				language = LangFiles.read(townyConfig).getOrDefault("language.language", language);
+			text.putAll(languages.getOrDefault(LangFiles.locale(language), Map.of()));
+			Path overrides = data.resolve("lang.yml");
+			if (Files.exists(overrides))
+				text.putAll(LangFiles.read(overrides));
+		} catch (Exception e) {
+			context.getLogger().warn("Couldn't work out the server's language for the quick menu", e);
+		}
+		return text;
 	}
 
 	/** One clickable section name, styled like the main view's tabs. */

@@ -6,7 +6,6 @@ import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.io.File;
 import java.util.List;
 
 public final class GUIForTowny extends JavaPlugin {
@@ -25,7 +24,7 @@ public final class GUIForTowny extends JavaPlugin {
 			return;
 		}
 		saveDefaultConfig();
-		L.load(new File(getDataFolder(), "lang.yml"), getLogger());
+		L.load(getFile().toPath(), getDataPath(), getLogger());
 
 		runner = new ActionRunner(this);
 		getServer().getPluginManager().registerEvents(runner, this);
@@ -43,7 +42,7 @@ public final class GUIForTowny extends JavaPlugin {
 
 	public void reload() {
 		reloadConfig();
-		L.load(new File(getDataFolder(), "lang.yml"), getLogger());
+		L.load(getFile().toPath(), getDataPath(), getLogger());
 	}
 
 	public static GUIForTowny get() {
@@ -54,8 +53,8 @@ public final class GUIForTowny extends JavaPlugin {
 		return runner;
 	}
 
-	/** Runs a task on the thread that owns the player (main thread on Paper, region thread on Folia). */
+	/** Runs a task on the thread that owns the player (main thread on Paper, region thread on Folia), in the player's language. */
 	public static void sync(Player player, Runnable task) {
-		player.getScheduler().run(instance, t -> task.run(), null);
+		player.getScheduler().run(instance, t -> L.as(player, task), null);
 	}
 }

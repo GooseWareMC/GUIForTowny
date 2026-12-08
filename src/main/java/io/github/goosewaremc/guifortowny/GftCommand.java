@@ -30,22 +30,22 @@ public final class GftCommand implements BasicCommand {
 
 		if (section.equals("reload")) {
 			if (!source.getSender().hasPermission("guifortowny.reload")) {
-				source.getSender().sendMessage(L.t("cmd.noperm", "<red>You don't have permission to do that."));
+				source.getSender().sendMessage(L.t(source.getSender(), "cmd.noperm", "<red>You don't have permission to do that."));
 				return;
 			}
 			plugin.reload();
-			source.getSender().sendMessage(L.t("cmd.reloaded", "<green>GUIForTowny reloaded."));
+			source.getSender().sendMessage(L.t(source.getSender(), "cmd.reloaded", "<green>GUIForTowny reloaded."));
 			return;
 		}
 
 		if (!(source.getExecutor() instanceof Player player)) {
-			source.getSender().sendMessage(L.t("cmd.players", "The Towny GUI can only be opened by players."));
+			source.getSender().sendMessage(L.t(source.getSender(), "cmd.players", "The Towny GUI can only be opened by players."));
 			return;
 		}
 
 		Resident resident = Tw.resident(player);
 		if (resident == null) {
-			player.sendMessage(L.t("cmd.noresident", "<red>Towny doesn't know you yet. Try again in a moment."));
+			player.sendMessage(L.t(player, "cmd.noresident", "<red>Towny doesn't know you yet. Try again in a moment."));
 			return;
 		}
 

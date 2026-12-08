@@ -219,7 +219,7 @@ public final class Page {
 	public static <T> void load(Player player, Supplier<T> fetch, Consumer<T> then) {
 		Opening opening = OPENING.get();
 		Bukkit.getAsyncScheduler().runNow(GUIForTowny.get(), task -> {
-			T fetched = fetch.get();
+			T fetched = L.as(player, fetch);
 			GUIForTowny.sync(player, () -> within(opening, () -> then.accept(fetched)));
 		});
 	}

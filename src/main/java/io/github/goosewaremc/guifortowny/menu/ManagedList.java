@@ -66,7 +66,7 @@ public final class ManagedList {
 		if (spec.description() != null)
 			page.line(spec.description());
 		page.line(entries.isEmpty()
-			? L.t("list.empty", "<gray>(nobody yet)")
+			? L.t("list.nobody", "<gray>(nobody yet)")
 			: L.t("list.entries", "<white><entries>", "entries", String.join(", ", entries)));
 
 		page.button(L.t("list.add", "<green>+ Add"), spec.addCommand() != null, (p, v) -> {

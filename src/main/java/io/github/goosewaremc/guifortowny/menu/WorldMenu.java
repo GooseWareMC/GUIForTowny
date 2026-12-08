@@ -101,7 +101,7 @@ public final class WorldMenu {
 		boolean set = base != null && Tw.can(player, "townyworld.set");
 
 		InfoMenu.time(page, player, self);
-		page.button(L.t("world.setwild", "✎ Wilderness name"), set, (p, v) -> Forms.name(p, L.t("world.setwild", "Wilderness name"), null,
+		page.button(L.t("world.setwild", "✎ Wilderness name"), set, (p, v) -> Forms.name(p, L.t("world.setwild.title", "Wilderness name"), null,
 			L.t("world.setwild.label", "Name"), self, (pl, name) -> Act.of(base + " set wildname " + name)
 				.check(() -> name.equalsIgnoreCase(world.getUnclaimedZoneName()))
 				.ok(L.t("setting.renamed", "Renamed to <name>.", "name", name)).back(self).run(pl)));

@@ -146,7 +146,7 @@ public final class ActionRunner implements Listener {
 		if (pd.act.replyIsEcho) {
 			// The reply is the player's own chat message: it goes to chat; the GUI shows the ok message once.
 			if (pd.replies.isEmpty()) {
-				pd.replies.add(Component.text("✔ ").append(pd.act.ok != null ? pd.act.ok : L.t("result.ok", "Done.")));
+				pd.replies.add(Component.text("✔ ").append(pd.act.ok != null ? pd.act.ok : L.t(player, "result.ok", "Done.")));
 				queueRedraw(player, pd);
 			}
 			return;
@@ -254,7 +254,7 @@ public final class ActionRunner implements Listener {
 			try {
 				question = event.getConfirmation().getTitle().component(player.locale());
 			} catch (Exception e) {
-				question = L.t("confirm.default", "Towny wants you to confirm this action.");
+				question = L.t(player, "confirm.default", "Towny wants you to confirm this action.");
 			}
 			Component finalQuestion = question;
 			Act act = pd.act;

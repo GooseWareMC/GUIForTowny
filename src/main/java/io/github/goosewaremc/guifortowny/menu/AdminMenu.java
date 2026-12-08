@@ -74,7 +74,7 @@ public final class AdminMenu {
 		Runnable self = () -> pickTown(player, back);
 		List<Pickers.Option> options = new ArrayList<>(Tw.townOptions(t -> true));
 		Pickers.pick(player, t("towns.title", "<red>Admin: towns"), can(player, "town.new")
-				? t("towns.new.hint", "<gray>Pick a town, or use ‘Type a name’. To create a town, pick “+ New town”.") : null,
+				? t("towns.new.hint", "<gray>Pick a town, or use ‘Type a name’. To create a town, pick “+ New”.") : null,
 			withNew(options, can(player, "town.new")), 0, t("towns.type", "Town name"), back, (p, name) -> {
 				if (name.equals("+new")) {
 					CommandForm.open(p, t("town.new", "New town"), t("town.new.hint", "<gray>Created at your location."),
@@ -138,8 +138,8 @@ public final class AdminMenu {
 			List<Forms.Toggle> toggles = new ArrayList<>();
 			adminToggle(toggles, base, "pvp", L.t("town.toggle.pvp", "PvP"), town::isPVP);
 			adminToggle(toggles, base, "forcepvp", t("town.forcepvp", "Force PvP"), town::isAdminEnabledPVP);
-			adminToggle(toggles, base, "public", L.t("town.toggle.public", "Public"), town::isPublic);
-			adminToggle(toggles, base, "open", L.t("town.toggle.open", "Open"), town::isOpen);
+			adminToggle(toggles, base, "public", L.t("town.toggle.public.short", "Public"), town::isPublic);
+			adminToggle(toggles, base, "open", L.t("town.toggle.open.short", "Open"), town::isOpen);
 			adminToggle(toggles, base, "explosion", L.t("town.toggle.explosion", "Explosions"), town::isExplosion);
 			adminToggle(toggles, base, "fire", L.t("town.toggle.fire", "Fire spread"), town::isFire);
 			adminToggle(toggles, base, "mobs", L.t("town.toggle.mobs", "Hostile mobs"), town::hasMobs);
@@ -244,8 +244,8 @@ public final class AdminMenu {
 		page.button(t("nation.toggle", "Nation rules"), can(player, "nation.toggle"), (p, v) -> {
 			List<Forms.Toggle> toggles = new ArrayList<>();
 			adminToggle(toggles, base, "neutral", L.t("nation.toggle.neutral", "Peaceful"), nation::isNeutral);
-			adminToggle(toggles, base, "public", L.t("nation.toggle.public", "Public"), nation::isPublic);
-			adminToggle(toggles, base, "open", L.t("nation.toggle.open", "Open"), nation::isOpen);
+			adminToggle(toggles, base, "public", L.t("nation.toggle.public.short", "Public"), nation::isPublic);
+			adminToggle(toggles, base, "open", L.t("nation.toggle.open.short", "Open"), nation::isOpen);
 			adminToggle(toggles, base, "taxpercent", L.t("nation.toggle.taxpercent", "Tax is a percentage"), nation::isTaxPercentage);
 			Forms.toggles(p, t("nation.toggle", "Nation rules"), null, toggles, self, null);
 			});

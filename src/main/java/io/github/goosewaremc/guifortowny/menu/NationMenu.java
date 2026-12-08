@@ -133,7 +133,7 @@ public final class NationMenu {
 			page.button(L.t("nation.settings", "⚙ Settings"), Tw.canAny(player, "nation.set.name", "nation.set.tag", "nation.set.taxes", "nation.set.conqueredtax",
 				"nation.set.spawncost", "nation.set.taxpercentcap", "nation.set.mapcolor", "nation.set.capital", "nation.set.spawn"), (p, v) -> settings(p, nation, self));
 
-			page.button(L.t("nation.merge", "<green>⚭ Merge other nation in"), Tw.can(player, "nation.merge"), (p, v) -> Pickers.pick(p, L.t("nation.merge", "Merge other nation in"),
+			page.button(L.t("nation.merge", "<green>⚭ Merge other nation in"), Tw.can(player, "nation.merge"), (p, v) -> Pickers.pick(p, L.t("nation.merge.title", "Merge other nation in"),
 				L.t("nation.merge.hint", "<gray>The other nation's leader has to accept."), Tw.nationOptions(n -> !n.equals(nation)), 0, null, self,
 				(pl, name) -> Act.of("nation merge " + name)
 					.confirm(L.t("nation.merge.confirm", "Merge <name> into your nation? Its leader will be asked to accept.", "name", name)).back(self).run(pl)));

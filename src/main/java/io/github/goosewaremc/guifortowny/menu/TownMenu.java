@@ -198,16 +198,16 @@ public final class TownMenu {
 			page.button(L.t("town.jail", "⛓ Jail"), Tw.canAny(player, "town.jail", "town.unjail", "town.jail.list", "town.set.primaryjail"),
 				(p, v) -> jail(p, town, self));
 
-			page.button(L.t("town.merge", "<green>⚭ Merge other town in"), Tw.can(player, "town.merge"), (p, v) -> Pickers.pick(p, L.t("town.merge", "Merge other town in"),
+			page.button(L.t("town.merge", "<green>⚭ Merge other town in"), Tw.can(player, "town.merge"), (p, v) -> Pickers.pick(p, L.t("town.merge.title", "Merge other town in"),
 				L.t("town.merge.hint", "<gray>The other town's mayor has to accept."), Tw.townOptions(t -> !t.equals(town)), 0, null, self,
 				(pl, name) -> Act.of("town merge " + name)
 					.confirm(L.t("town.merge.confirm", "Merge <name> into your town? Its mayor will be asked to accept.", "name", name)).back(self).run(pl)));
-			page.button(L.t("town.purge", "<red>Remove inactive residents"), Tw.can(player, "town.purge"), (p, v) -> Forms.amount(p, L.t("town.purge", "Remove inactive residents"),
+			page.button(L.t("town.purge", "<red>Remove inactive residents"), Tw.can(player, "town.purge"), (p, v) -> Forms.amount(p, L.t("town.purge.title", "Remove inactive residents"),
 				L.t("town.purge.hint", "<gray>Residents who haven't logged in for this many days are removed."), L.t("town.purge.days", "Days"),
 				30.0, true, self, (pl, days) -> Act.of("town purge " + Args.num(days))
 					.confirm(L.t("town.purge.confirm", "Kick every resident who hasn't been online for <days> days?", "days", Args.num(days))).back(self).run(pl)));
 
-			page.button(L.t("town.cede", "<red>Give plot to another town"), Tw.can(player, "town.cede.plot"), (p, v) -> Pickers.pick(p, L.t("town.cede", "Give plot to another town"),
+			page.button(L.t("town.cede", "<red>Give plot to another town"), Tw.can(player, "town.cede.plot"), (p, v) -> Pickers.pick(p, L.t("town.cede.title", "Give plot to another town"),
 				null, Tw.townOptions(t -> !t.equals(town)), 0, null, self, (pl, name) -> Act.of("town cede plot " + name)
 					.confirm(L.t("town.cede.confirm", "Give this plot to <name>? Its mayor will be asked to accept.", "name", name)).back(self).run(pl)));
 
@@ -523,7 +523,7 @@ public final class TownMenu {
 		page.button(L.t("town.perms.edit", "⛏ Edit default perms"), Tw.can(player, "town.set.perm"), (p, v) -> PermGrid.open(p,
 			L.t("town.perms.title", "<gold><name>: permissions", "name", town.getName()),
 			town::getPermissions, PermGrid.TOWN_WORDS, "town set perm", self));
-		page.button(L.t("town.perms.reset", "<yellow>⛏ Apply perms to all plots"), Tw.can(player, "town.set.perm"), (p, v) -> Forms.confirm(p, L.t("town.perms.reset", "Apply perms to all plots"),
+		page.button(L.t("town.perms.reset", "<yellow>⛏ Apply perms to all plots"), Tw.can(player, "town.set.perm"), (p, v) -> Forms.confirm(p, L.t("town.perms.reset.title", "Apply perms to all plots"),
 			L.t("town.perms.reset.q", "Reset every town-owned plot to the town's default permissions?"), self,
 			() -> Act.of("town set perm reset").back(self).run(p)));
 		Setting.name(page, player, "town.set.name", L.t("town.set.name", "⚙ Town name"), town::getName, "town set name", self);
@@ -538,10 +538,10 @@ public final class TownMenu {
 		Setting.number(page, player, "town.set.spawncost", L.t("town.set.spawncost", "⚙ Spawn cost"), town::getSpawnCost, false, "town set spawncost", self);
 		Setting.number(page, player, "town.set.taxpercentcap", L.t("town.set.taxcap", "⚙ Max % tax"), town::getMaxPercentTaxAmount, false, "town set taxpercentcap", self);
 		Map<String, String> colours = TownySettings.getTownColorsMap();
-		page.button(L.t("town.set.mapcolor", "⚙ Map colour"), Tw.can(player, "town.set.mapcolor"), (p, v) -> Pickers.pick(p, L.t("town.set.mapcolor", "Map colour"), null,
+		page.button(L.t("town.set.mapcolor", "⚙ Map colour"), Tw.can(player, "town.set.mapcolor"), (p, v) -> Pickers.pick(p, L.t("town.set.mapcolor.title", "Map colour"), null,
 			Tw.stringOptions(new TreeMap<>(colours).keySet()), 0, null, self, (pl, colour) -> Act.of("town set mapcolor " + colour)
 				.check(() -> Objects.equals(town.getMapColorHexCode(), colours.get(colour)))
-				.ok(L.t("setting.updated", "<label> updated.", "label", L.t("town.set.mapcolor", "Map colour"))).back(self).run(pl)));
+				.ok(L.t("setting.updated", "<label> updated.", "label", L.t("town.set.mapcolor.title", "Map colour"))).back(self).run(pl)));
 		WorldCoord here = WorldCoord.parseWorldCoord(player);
 		page.button(L.t("town.sethome", "⚙ Make this the home plot"), Tw.can(player, "town.set.homeblock"), (p, v) -> Act.of("town set homeblock")
 			.check(() -> {
@@ -586,10 +586,10 @@ public final class TownMenu {
 		Runnable self = () -> perms(player, town, back);
 		new Page(L.t("town.perms.title", "<gold><name>: permissions", "name", town.getName()))
 			.line(L.t("town.perms.body", "These are the default permissions for your town's land. Individual plots can override them."))
-			.button(L.t("town.perms.edit", "Edit default permissions"), (p, v) -> PermGrid.open(p,
+			.button(L.t("town.perms.editall", "Edit default permissions"), (p, v) -> PermGrid.open(p,
 				L.t("town.perms.title", "<gold><name>: permissions", "name", town.getName()),
 				town::getPermissions, PermGrid.TOWN_WORDS, "town set perm", self))
-			.button(L.t("town.perms.reset", "<yellow>Apply to all town plots"), (p, v) -> Forms.confirm(p, L.t("town.perms.reset", "Apply to all town plots"),
+			.button(L.t("town.perms.apply", "<yellow>Apply to all town plots"), (p, v) -> Forms.confirm(p, L.t("town.perms.apply.title", "Apply to all town plots"),
 				L.t("town.perms.reset.q", "Reset every town-owned plot to the town's default permissions?"), self,
 				() -> Act.of("town set perm reset").back(self).run(p)))
 			.back(back)
@@ -670,10 +670,10 @@ public final class TownMenu {
 		for (Resident prisoner : jailList ? town.getJailedResidents() : List.<Resident>of())
 			page.line(L.t("town.jail.line", "<gray>• <white><name></white> (<hours>h left)", "name", prisoner.getName(), "hours", Tw.jailHoursLeft(prisoner)));
 
-		page.button(L.t("town.jail.put", "<red>Jail a resident"), Tw.can(player, "town.jail") && town.hasJails(), (p, v) -> Pickers.pick(p, L.t("town.jail.put", "Jail a resident"), null,
+		page.button(L.t("town.jail.put", "<red>Jail a resident"), Tw.can(player, "town.jail") && town.hasJails(), (p, v) -> Pickers.pick(p, L.t("town.jail.put.title", "Jail a resident"), null,
 				Tw.residentOptions(town.getResidents().stream().filter(r -> !r.isJailed() && !town.isMayor(r)).toList()), 0, null, self,
 				(pl, name) -> jailForm(pl, name, self)));
-		page.button(L.t("town.jail.free", "<green>Release a prisoner"), Tw.can(player, "town.unjail") && town.getJailedPlayerCount() > 0, (p, v) -> Pickers.pick(p, L.t("town.jail.free", "Release a prisoner"), null,
+		page.button(L.t("town.jail.free", "<green>Release a prisoner"), Tw.can(player, "town.unjail") && town.getJailedPlayerCount() > 0, (p, v) -> Pickers.pick(p, L.t("town.jail.free.title", "Release a prisoner"), null,
 				Tw.residentOptions(town.getJailedResidents()), 0, null, self, (pl, name) -> Act.of("town unjail " + name)
 					.check(() -> {
 						Resident r = Tw.resident(name);
