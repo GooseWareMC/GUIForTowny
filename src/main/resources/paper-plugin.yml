@@ -1,7 +1,7 @@
 name: GUIForTowny
 version: '${project.version}'
-main: io.github.goosewaremc.guifortowny.GUIForTowny
-bootstrapper: io.github.goosewaremc.guifortowny.GUIForTownyBootstrap
+main: com.goosewaremc.guifortowny.GUIForTowny
+bootstrapper: com.goosewaremc.guifortowny.QuickMenuBootstrap
 api-version: '1.21'
 author: Goosius
 description: A graphical (Dialog) interface for Towny. Press G, or use /gft.
