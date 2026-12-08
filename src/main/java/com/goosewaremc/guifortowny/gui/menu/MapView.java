@@ -6,6 +6,7 @@ import com.palmergames.bukkit.towny.object.Resident;
 import com.palmergames.bukkit.towny.object.Town;
 import com.palmergames.bukkit.towny.object.TownBlock;
 import com.palmergames.bukkit.towny.object.WorldCoord;
+import com.goosewaremc.guifortowny.events.MapScreenEvent;
 import com.goosewaremc.guifortowny.utils.LanguageUtil;
 import com.goosewaremc.guifortowny.gui.components.Screen;
 import com.goosewaremc.guifortowny.utils.ResidentUtil;
@@ -85,6 +86,8 @@ public final class MapView {
 				"x", player.getLocation().getBlockX(), "z", player.getLocation().getBlockZ()));
 
 		page.button(LanguageUtil.t("map.refresh", "↻ Refresh"), (p, v) -> self.run());
+		// Buttons other plugins add always go last.
+		page.pluginButtons(new MapScreenEvent(player));
 		page.open(player);
 	}
 

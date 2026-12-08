@@ -8,6 +8,7 @@ import com.palmergames.bukkit.towny.object.Town;
 import com.palmergames.bukkit.towny.object.TownBlock;
 import com.palmergames.bukkit.towny.object.TownyPermission;
 import com.palmergames.bukkit.towny.object.WorldCoord;
+import com.goosewaremc.guifortowny.events.PlotScreenEvent;
 import com.goosewaremc.guifortowny.gui.actions.Action;
 import com.goosewaremc.guifortowny.gui.screentracker.ScreenTracker;
 import com.goosewaremc.guifortowny.gui.components.PickerOptions;
@@ -67,6 +68,8 @@ public final class PlotMenu {
 					.check(() -> town.hasTownBlock(here)).ok(LanguageUtil.t("town.claim.outpost.ok", "Outpost claimed.")).back(self).run(p));
 			if (town == null && PermissionUtil.can(player, "town.new"))
 				page.button(LanguageUtil.t("plot.wild.found", "<green>Create a town here"), (p, v) -> TownMenu.noTown(p, self));
+			// Buttons other plugins add always go last.
+			page.pluginButtons(new PlotScreenEvent(player, here, null));
 			page.open(player);
 			return;
 		}
@@ -135,6 +138,8 @@ public final class PlotMenu {
 				.button(LanguageUtil.t("plot.jailcell.add", "<green>Add a cell here"), (pl, vv) -> Action.of("plot jailcell add").back(self).run(pl))
 				.button(LanguageUtil.t("plot.jailcell.remove", "<red>Remove the cell here"), (pl, vv) -> Action.of("plot jailcell remove").back(self).run(pl))
 				.back(self).open(p));
+		// Buttons other plugins add always go last.
+		page.pluginButtons(new PlotScreenEvent(player, tb.getWorldCoord(), tb));
 		page.open(player);
 	}
 

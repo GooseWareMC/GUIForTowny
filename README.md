@@ -16,6 +16,8 @@ Other plugins can add their own buttons to the GUI, by listening for these event
 - `TownScreenEvent`: the town screen
 - `NationScreenEvent`: the nation screen
 - `ProfileScreenEvent`: the resident screen for the GUI user
+- `PlotScreenEvent`: the screen for the plot the GUI user is standing on
+- `MapScreenEvent`: the map screen
 - `WorldScreenEvent`: the world screen
 - `AdminToolsScreenEvent`: the admin tools screen
 - `AllTownsScreenEvent`: the screen listing all towns
