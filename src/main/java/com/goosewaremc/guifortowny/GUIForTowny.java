@@ -26,7 +26,6 @@ public final class GUIForTowny extends JavaPlugin {
 			getServer().getPluginManager().disablePlugin(this);
 			return;
 		}
-		saveDefaultConfig();
 		LanguageUtil.load(getFile().toPath(), getDataPath(), getLogger());
 
 		runner = new ActionRunner(this);
@@ -45,7 +44,6 @@ public final class GUIForTowny extends JavaPlugin {
 	}
 
 	public void reload() {
-		reloadConfig();
 		LanguageUtil.load(getFile().toPath(), getDataPath(), getLogger());
 	}
 

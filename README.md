@@ -12,8 +12,11 @@ A point-and-click interface for Towny, using Minecraft's native dialog screens.
 - Every action goes through Towny, so the normal permissions, costs and rules apply.
 
 ## 🔧 Configuration
-- `config.yml`: settings
 - `lang.yml`: change or translate any GUI text
+
+## 🤝 Contributing
+- Found a bug or have an idea? Please [open an issue](https://github.com/GooseWareMC/GUIForTowny/issues/new/choose).
+- Want to help with the code? See how to [contribute to the plugin](CONTRIBUTING.md).
 
 ## 🙏 Credits
 * Designed by Goosius, with input from Llama, Warrior, nozzhka, NeumimTo, and Sulky_While.
