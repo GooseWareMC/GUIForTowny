@@ -1,6 +1,6 @@
 # GUI For Towny
 
-A graphical point-and-click interface for Towny, using Minecraft's native dialog screens.
+A point-and-click interface for Towny, using Minecraft's native dialog screens.
 
 ## 📦 Installation
 - Requires Paper or Folia 1.21.7+, and Towny 0.103.4.0+.
