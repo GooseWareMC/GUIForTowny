@@ -57,7 +57,7 @@ public final class QuickMenuBootstrap implements PluginBootstrap {
 						.append(Component.text(text.getOrDefault("quick.hint", "Click a section to open it."), NamedTextColor.GRAY))
 						.build(), 420)))
 					.build())
-				.type(DialogType.notice(ActionButton.builder(Component.translatable("gui.close")).width(150).build())))));
+				.type(DialogType.notice(ActionButton.builder(Component.text(text.getOrDefault("ui.close", "Close"))).width(150).build())))));
 
 		context.getLifecycleManager().registerEventHandler(LifecycleEvents.TAGS.preFlatten(RegistryKey.DIALOG).newHandler(event ->
 			event.registrar().addToTag(DialogTagKeys.QUICK_ACTIONS, List.of(TagEntry.valueEntry(QUICK_MENU)))));
@@ -66,7 +66,6 @@ public final class QuickMenuBootstrap implements PluginBootstrap {
 	/**
 	 * This menu is sent to every player alike, so it can't follow each player's language like the rest of the GUI.
 	 * It uses the server's language from Towny's config, read from the file because Towny isn't loaded yet.
-	 * (Its Close button is Minecraft's own text, which each player's client does translate.)
 	 */
 	private static Map<String, String> serverLanguage(BootstrapContext context) {
 		Path data = context.getDataDirectory();

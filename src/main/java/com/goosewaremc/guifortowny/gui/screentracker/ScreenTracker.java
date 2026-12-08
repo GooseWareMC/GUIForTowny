@@ -51,6 +51,19 @@ public final class ScreenTracker {
 	 */
 	private static final Map<UUID, Long> SCREENS = new ConcurrentHashMap<>();
 	private static final AtomicLong NEXT_SCREEN = new AtomicLong();
+	/** The newest number each player was given: for a screen that's showing or still loading, or for closing the GUI. */
+	private static final Map<UUID, Long> NEWEST = new ConcurrentHashMap<>();
+
+	private static long nextNumber(Player player) {
+		long number = NEXT_SCREEN.incrementAndGet();
+		NEWEST.put(player.getUniqueId(), number);
+		return number;
+	}
+
+	/** Whether the player has since gone to another screen (which may still be loading) or closed the GUI. */
+	public static boolean hasMovedOn(Player player, long number) {
+		return NEWEST.getOrDefault(player.getUniqueId(), 0L) > number;
+	}
 
 	/**
 	 * The screen the player is looking at now, or 0 if the GUI is closed. Every opening of a screen gets a new
@@ -67,14 +80,14 @@ public final class ScreenTracker {
 	private static final ThreadLocal<Opening> OPENING = new ThreadLocal<>();
 
 	/** Reserves the number of a screen that's about to be opened with {@link #openAs}. */
-	public static long reserveScreen() {
-		return NEXT_SCREEN.incrementAndGet();
+	public static long reserveScreen(Player player) {
+		return nextNumber(player);
 	}
 
 	/**
 	 * Opens a screen under a reserved number. Many screens load off the main thread and only show some ticks later, so
 	 * {@link #screen} gives this number only once the screen is showing; {@code onOpen} is run then. If the player
-	 * has been shown a newer screen or closed the GUI by then, the screen isn't opened.
+	 * has gone to a newer screen or closed the GUI by then, the screen isn't opened.
 	 */
 	public static void openAs(long number, List<Component> notice, Runnable screen, Runnable onOpen) {
 		within(new Opening(number, List.copyOf(notice), onOpen), screen);
@@ -82,10 +95,12 @@ public final class ScreenTracker {
 
 	/**
 	 * Fetches what a screen shows off the main thread, then continues on the player's thread. Screens must load this
-	 * way (not with the scheduler directly), so one opened with {@link #openAs} keeps its number.
+	 * way (not with the scheduler directly), so one opened with {@link #openAs} keeps its number. Any other screen gets
+	 * its number here, when the player asked for it, so it isn't shown if they've moved on by the time it has loaded.
 	 */
 	public static <T> void load(Player player, Supplier<T> fetch, Consumer<T> then) {
-		Opening opening = OPENING.get();
+		Opening current = OPENING.get();
+		Opening opening = current != null ? current : new Opening(nextNumber(player), List.of(), () -> {});
 		Bukkit.getAsyncScheduler().runNow(GUIForTowny.get(), task -> {
 			T fetched = LanguageUtil.as(player, fetch);
 			GUIForTowny.sync(player, () -> within(opening, () -> then.accept(fetched)));
@@ -113,12 +128,13 @@ public final class ScreenTracker {
 
 	/** Records that the player's GUI has gone (they died, or it was closed some other way). */
 	public static void closed(Player player) {
-		SCREENS.put(player.getUniqueId(), -NEXT_SCREEN.incrementAndGet());
+		SCREENS.put(player.getUniqueId(), -nextNumber(player));
 	}
 
 	/** Forgets a player who quit. */
 	public static void forget(Player player) {
 		SCREENS.remove(player.getUniqueId());
+		NEWEST.remove(player.getUniqueId());
 		NOTICES.remove(player.getUniqueId());
 	}
 
@@ -126,13 +142,13 @@ public final class ScreenTracker {
 	 * Only for Screen.open. Called as a screen is about to be shown: records it as the one the player is looking at.
 	 *
 	 * @return the lines to show at the bottom of it (may be empty), or null if it must not be shown, because the player
-	 *         was shown a newer screen or closed the GUI while it was loading
+	 *         went to a newer screen or closed the GUI while it was loading
 	 */
 	public static @Nullable List<Component> begin(Player player) {
 		Opening opening = OPENING.get();
-		if (opening != null && Math.abs(SCREENS.getOrDefault(player.getUniqueId(), 0L)) > opening.number())
+		if (opening != null && hasMovedOn(player, opening.number()))
 			return null;
-		SCREENS.put(player.getUniqueId(), opening != null ? opening.number() : NEXT_SCREEN.incrementAndGet());
+		SCREENS.put(player.getUniqueId(), opening != null ? opening.number() : nextNumber(player));
 		Notice notice = NOTICES.remove(player.getUniqueId());
 		if (opening != null && !opening.notice().isEmpty())
 			return opening.notice();

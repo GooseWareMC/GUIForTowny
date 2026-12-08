@@ -2,6 +2,7 @@ package com.goosewaremc.guifortowny.gui.menu;
 
 import com.goosewaremc.guifortowny.gui.actions.Action;
 import com.goosewaremc.guifortowny.gui.components.ScreenFactory;
+import com.goosewaremc.guifortowny.gui.screentracker.ScreenTracker;
 import com.goosewaremc.guifortowny.utils.LanguageUtil;
 import com.goosewaremc.guifortowny.gui.components.Screen;
 import com.goosewaremc.guifortowny.utils.PermissionUtil;
@@ -34,14 +35,20 @@ public final class Setting {
 	/**
 	 * A free-text setting. An empty entry sends {@code clearWord} (e.g. "none" or "clear") if given.
 	 * Towny may reformat text (colours, length), so success is "the value changed".
+	 *
+	 * @param asTyped send the text to Towny exactly as typed, instead of cleaning it first
 	 */
 	public static void text(Screen page, Player player, String node, Component label, Supplier<String> current,
-							int maxLength, boolean multiline, String command, @Nullable String clearWord, Runnable back) {
+							int maxLength, boolean asTyped, String command, @Nullable String clearWord, Runnable back) {
 		page.button(label, PermissionUtil.can(player, node), (p, v) -> {
 			String before = Objects.toString(current.get(), "");
 			ScreenFactory.text(label, clearWord == null ? null : LanguageUtil.t("setting.clearhint", "<gray>Leave empty to clear it."),
-				label, before, maxLength, multiline, back, (pl, raw) -> {
-					String value = TextInputUtil.text(raw);
+				label, before, maxLength, back, (pl, raw) -> {
+					String value = asTyped ? Objects.toString(raw, "") : TextInputUtil.text(raw);
+					if (TextInputUtil.hasForbiddenCharacters(value)) {
+						ScreenTracker.error(pl, LanguageUtil.t("form.bad", "Please fill in “<field>” correctly.", "field", label), back);
+						return;
+					}
 					if (value.isEmpty() && clearWord == null) {
 						back.run();
 						return;
@@ -63,8 +70,14 @@ public final class Setting {
 	public static void board(Player player, Supplier<String> current, String command, Runnable back) {
 		String before = Objects.toString(current.get(), "");
 		ScreenFactory.text(LanguageUtil.t("board.title", "Change board"), LanguageUtil.t("setting.clearhint", "<gray>Leave empty to clear it."),
-			LanguageUtil.t("board.label", "Board"), before, 512, true, LanguageUtil.t("board.save", "<green>Save"), back, (pl, raw) -> {
-				String value = TextInputUtil.text(raw);
+			LanguageUtil.t("board.label", "Board"), before, 512, LanguageUtil.t("board.save", "<green>Save"), back, (pl, raw) -> {
+				// Sent to Towny exactly as typed, like the command.
+				String value = Objects.toString(raw, "");
+				if (TextInputUtil.hasForbiddenCharacters(value)) {
+					ScreenTracker.error(pl, LanguageUtil.t("form.bad", "Please fill in “<field>” correctly.", "field", LanguageUtil.t("board.label", "Board")),
+						() -> board(pl, current, command, back));
+					return;
+				}
 				if (value.equals(before)) {
 					back.run();
 					return;

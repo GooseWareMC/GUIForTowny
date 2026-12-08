@@ -234,7 +234,7 @@ public final class WorldMenu {
 	 */
 	private static void nameList(Player player, Component title, Component body, Component label, Function<String, Component> unknownMessage, String current,
 								 Predicate<String> known, Function<List<String>, Action> command, boolean canSave, Runnable back, Runnable again) {
-		Screen page = new Screen(title).back(back).line(body).input(DialogInput.text("value", label).width(Screen.WIDE).maxLength(8192)
+		Screen page = new Screen(title).back(back).line(body).input(DialogInput.text("value", label).width(Screen.WIDE).maxLength(Math.max(8192, current.length()))
 			.initial(current).multiline(TextDialogInput.MultilineOptions.create(6, 100)).build());
 		page.button(LanguageUtil.t("ui.save", "<green>Save changes"), canSave, (p, view) -> {
 			String raw = view.getText("value");

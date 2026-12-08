@@ -192,7 +192,7 @@ public final class Screen {
 		return Dialog.create(f -> f.empty().base(base).type(type));
 	}
 
-	/** Shows this screen to the player, unless they've been shown a newer one or closed the GUI while it was loading. */
+	/** Shows this screen to the player, unless they've gone to a newer one or closed the GUI while it was loading. */
 	public void open(Player player) {
 		List<Component> notice = ScreenTracker.begin(player);
 		if (notice == null)

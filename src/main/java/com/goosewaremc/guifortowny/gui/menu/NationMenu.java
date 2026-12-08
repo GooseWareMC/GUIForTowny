@@ -143,10 +143,13 @@ public final class NationMenu {
 			page.button(LanguageUtil.t("nation.settings", "⚙ Settings"), PermissionUtil.canAny(player, "nation.set.name", "nation.set.tag", "nation.set.taxes", "nation.set.conqueredtax",
 				"nation.set.spawncost", "nation.set.taxpercentcap", "nation.set.mapcolor", "nation.set.capital", "nation.set.spawn"), (p, v) -> settings(p, nation, self));
 
+			page.button(LanguageUtil.t("town.outposts", "➜ Spawn at Outpost"), nation.getTowns().stream().anyMatch(Town::hasOutpostSpawn) && PermissionUtil.can(player, "nation.outpost.listall"),
+				(p, v) -> outposts(p, nation, self));
 			page.button(LanguageUtil.t("nation.merge", "<green>⚭ Merge other nation in"), PermissionUtil.can(player, "nation.merge"), (p, v) -> ScreenFactory.pick(LanguageUtil.t("nation.merge.title", "Merge other nation in"),
 				LanguageUtil.t("nation.merge.hint", "<gray>The other nation's leader has to accept."), PickerOptions.nationOptions(n -> !n.equals(nation)), 0, null, self,
 				(pl, name) -> Action.of("nation merge " + name)
 					.confirm(LanguageUtil.t("nation.merge.confirm", "Merge <name> into your nation? Its leader will be asked to accept.", "name", name)).back(self).run(pl)).open(p));
+
 			page.button(LanguageUtil.t("nation.sanctions", "<red>Sanctioned towns"), PermissionUtil.can(player, "nation.sanctiontown"), (p, v) -> ManagedList.open(p, new ManagedList.Spec(
 				LanguageUtil.t("nation.sanctions.title", "Sanctioned towns"),
 				LanguageUtil.t("nation.sanctions.hint", "<gray>Sanctioned towns can't join your nation and are treated as outsiders."),
@@ -284,7 +287,7 @@ public final class NationMenu {
 		Runnable self = () -> settings(player, nation, back);
 		Screen page = new Screen(LanguageUtil.t("nation.settings.title", "<gold><name>: settings", "name", nation.getName())).back(back);
 		Setting.name(page, player, "nation.set.name", LanguageUtil.t("nation.set.name", "Nation name"), nation::getName, "nation set name", self);
-		Setting.text(page, player, "nation.set.tag", LanguageUtil.t("nation.set.tag", "Tag (up to 4 letters)"), nation::getTag, 4, false, "nation set tag", "clear", self);
+		Setting.text(page, player, "nation.set.tag", LanguageUtil.t("nation.set.tag", "Tag (up to <n> letters)", "n", TownySettings.getMaxTagLength()), nation::getTag, Math.max(1, TownySettings.getMaxTagLength()), false, "nation set tag", "clear", self);
 		Setting.number(page, player, "nation.set.taxes", LanguageUtil.t("nation.set.taxes", "Town tax"), nation::getTaxes, false, "nation set taxes", self);
 		Setting.number(page, player, "nation.set.conqueredtax", LanguageUtil.t("nation.set.conqueredtax", "Conquered town tax"), nation::getConqueredTax, false, "nation set conqueredtax", self);
 		Setting.number(page, player, "nation.set.spawncost", LanguageUtil.t("nation.set.spawncost", "Spawn cost"), nation::getSpawnCost, false, "nation set spawncost", self);
@@ -362,23 +365,13 @@ public final class NationMenu {
 			ScreenFactory.noPermission(back).open(player);
 			return;
 		}
-		Screen page = new Screen(LanguageUtil.t("nation.outposts.title", "<gold><name>: town outposts", "name", nation.getName())).back(back);
-		boolean any = false;
-		for (Town town : nation.getTowns().stream().sorted(java.util.Comparator.comparing(Town::getName, String.CASE_INSENSITIVE_ORDER)).toList()) {
-			List<org.bukkit.Location> spawns = town.getAllOutpostSpawns();
-			List<String> names = town.getOutpostNames();
-			for (int i = 0; i < spawns.size(); i++) {
-				any = true;
-				org.bukkit.Location l = spawns.get(i);
-				String label = (i < names.size() && names.get(i) != null && !names.get(i).isBlank()) ? names.get(i)
-					: "#" + (i + 1) + " " + l.getWorld().getName() + " " + l.getBlockX() + ", " + l.getBlockZ();
-				String command = "nation townoutposts " + town.getName() + " " + (i + 1);
-				page.button(LanguageUtil.t("nation.outposts.line", "<town>: <outpost>", "town", town.getName(), "outpost", label),
-					(p, v) -> Action.of(command).closeGui().run(p));
-			}
-		}
-		page.line(any ? LanguageUtil.t("nation.outposts.hint", "<gray>Click one to travel there.")
-			: LanguageUtil.t("nation.outposts.none", "<gray>No town in the nation has an outpost."));
-		page.open(player);
+		List<PickerOptions.Option> options = new ArrayList<>();
+		for (Town town : nation.getTowns().stream().sorted(java.util.Comparator.comparing(Town::getName, String.CASE_INSENSITIVE_ORDER)).toList())
+			TownUtil.outposts(town).forEach((number, label) -> options.add(new PickerOptions.Option(town.getName() + " " + number,
+				LanguageUtil.t("nation.outposts.line", "<town>: <outpost>", "town", town.getName(), "outpost", label), null)));
+		ScreenFactory.pick(LanguageUtil.t("nation.outposts.title", "<gold><name>: town outposts", "name", nation.getName()),
+			options.isEmpty() ? LanguageUtil.t("nation.outposts.none", "<gray>No town in the nation has an outpost.")
+				: LanguageUtil.t("nation.outposts.hint", "<gray>Click one to travel there."),
+			options, 0, null, back, (p, outpost) -> Action.of("nation townoutposts " + outpost).spawn().back(back).run(p)).open(player);
 	}
 }

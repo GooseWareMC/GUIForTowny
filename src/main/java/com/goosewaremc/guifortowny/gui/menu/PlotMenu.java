@@ -9,6 +9,7 @@ import com.palmergames.bukkit.towny.object.TownBlock;
 import com.palmergames.bukkit.towny.object.TownyPermission;
 import com.palmergames.bukkit.towny.object.WorldCoord;
 import com.goosewaremc.guifortowny.gui.actions.Action;
+import com.goosewaremc.guifortowny.gui.screentracker.ScreenTracker;
 import com.goosewaremc.guifortowny.gui.components.PickerOptions;
 import com.goosewaremc.guifortowny.gui.components.ScreenFactory;
 import com.goosewaremc.guifortowny.utils.LanguageUtil;
@@ -24,6 +25,7 @@ import org.bukkit.entity.Player;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.IntSupplier;
 
 /** The plot the player is standing on: info, buying and selling, type, rules, permissions, groups and districts. */
 public final class PlotMenu {
@@ -151,15 +153,26 @@ public final class PlotMenu {
 		page.button(LanguageUtil.t("plot.setoutpost", "Make this an outpost"), (p, v) -> Action.of("plot set outpost")
 			.confirm(TownySettings.getOutpostCost() > 0 ? LanguageUtil.t("plot.setoutpost.confirm", "Make this an outpost for <price>?", "price", EconomyUtil.money(TownySettings.getOutpostCost())) : null)
 			.check(tb::isOutpost).ok(LanguageUtil.t("plot.setoutpost.ok", "This plot is now an outpost.")).back(self).run(p));
-		page.button(LanguageUtil.t("plot.minjoin", "Min. days in town to buy: <white><n>", "n", tb.getMinTownMembershipDays()), (p, v) -> ScreenFactory.amount(LanguageUtil.t("plot.minjoin.title", "Minimum days in town"), LanguageUtil.t("plot.join.hint", "<gray>0 means no limit."), LanguageUtil.t("plot.days", "Days"),
-			(double) Math.max(0, tb.getMinTownMembershipDays()), true, self, (pl, n) -> Action.of("plot set minjoindays " + TextInputUtil.num(n))
-				.check(() -> tb.getMinTownMembershipDays() == n.intValue() || (n == 0 && !tb.hasMinTownMembershipDays()))
-				.ok(LanguageUtil.t("setting.done", "Done.")).back(self).run(pl)).open(p));
-		page.button(LanguageUtil.t("plot.maxjoin", "Max. days in town to buy: <white><n>", "n", tb.getMaxTownMembershipDays()), (p, v) -> ScreenFactory.amount(LanguageUtil.t("plot.maxjoin.title", "Maximum days in town"), LanguageUtil.t("plot.join.hint", "<gray>0 means no limit."), LanguageUtil.t("plot.days", "Days"),
-			(double) Math.max(0, tb.getMaxTownMembershipDays()), true, self, (pl, n) -> Action.of("plot set maxjoindays " + TextInputUtil.num(n))
-				.check(() -> tb.getMaxTownMembershipDays() == n.intValue() || (n == 0 && !tb.hasMaxTownMembershipDays()))
-				.ok(LanguageUtil.t("setting.done", "Done.")).back(self).run(pl)).open(p));
+		Component noLimit = LanguageUtil.t("plot.join.none", "none");
+		page.button(LanguageUtil.t("plot.minjoin", "Min. days in town to buy: <white><n>", "n", tb.hasMinTownMembershipDays() ? tb.getMinTownMembershipDays() : noLimit),
+			(p, v) -> joinDays(p, LanguageUtil.t("plot.minjoin.title", "Minimum days in town"), tb::getMinTownMembershipDays, "plot set minjoindays", self));
+		page.button(LanguageUtil.t("plot.maxjoin", "Max. days in town to buy: <white><n>", "n", tb.hasMaxTownMembershipDays() ? tb.getMaxTownMembershipDays() : noLimit),
+			(p, v) -> joinDays(p, LanguageUtil.t("plot.maxjoin.title", "Maximum days in town"), tb::getMaxTownMembershipDays, "plot set maxjoindays", self));
 		page.open(player);
+	}
+
+	/** Asks for a number of days, or "clear", which Towny takes to remove the limit. Towny's value is -1 without a limit. */
+	private static void joinDays(Player player, Component title, IntSupplier current, String command, Runnable back) {
+		int now = current.getAsInt();
+		ScreenFactory.text(title, LanguageUtil.t("plot.join.hint", "<gray>Enter a number of days, or \"clear\" to remove the limit."),
+			LanguageUtil.t("plot.days", "Days"), now > 0 ? String.valueOf(now) : "", 20, back, (p, raw) -> {
+				boolean clear = TextInputUtil.text(raw).equalsIgnoreCase("clear");
+				Integer days = clear ? null : TextInputUtil.whole(raw);
+				if (!clear && days == null)
+					ScreenTracker.error(p, LanguageUtil.t("error.whole", "Please enter a whole number, like 5."), () -> joinDays(p, title, current, command, back));
+				else
+					Action.of(command + " " + (clear ? "clear" : days)).back(back).run(p);
+			}).open(player);
 	}
 
 	private static void rules(Player player, TownBlock tb, Runnable back) {

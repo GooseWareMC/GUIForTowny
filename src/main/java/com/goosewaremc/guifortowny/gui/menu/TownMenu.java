@@ -536,7 +536,7 @@ public final class TownMenu {
 			LanguageUtil.t("town.perms.reset.q", "Reset every town-owned plot to the town's default permissions?"), self,
 			() -> Action.of("town set perm reset").back(self).run(p)).open(p));
 		Setting.name(page, player, "town.set.name", LanguageUtil.t("town.set.name", "⚙ Town name"), town::getName, "town set name", self);
-		Setting.text(page, player, "town.set.tag", LanguageUtil.t("town.set.tag", "⚙ Tag (up to 4 letters)"), town::getTag, 4, false, "town set tag", "clear", self);
+		Setting.text(page, player, "town.set.tag", LanguageUtil.t("town.set.tag", "⚙ Tag (up to <n> letters)", "n", TownySettings.getMaxTagLength()), town::getTag, Math.max(1, TownySettings.getMaxTagLength()), false, "town set tag", "clear", self);
 		Setting.number(page, player, "town.set.taxes", LanguageUtil.t("town.set.taxes", "⚙ Resident tax"), town::getTaxes, false, "town set taxes", self);
 		Setting.number(page, player, "town.set.plottax", LanguageUtil.t("town.set.plottax", "⚙ Plot tax"), town::getPlotTax, false, "town set plottax", self);
 		Setting.number(page, player, "town.set.shoptax", LanguageUtil.t("town.set.shoptax", "⚙ Shop tax"), town::getCommercialPlotTax, false, "town set shoptax", self);
@@ -736,15 +736,8 @@ public final class TownMenu {
 	}
 
 	private static void outposts(Player player, Town town, Runnable back) {
-		List<Location> spawns = town.getAllOutpostSpawns();
-		List<String> names = town.getOutpostNames();
 		List<PickerOptions.Option> options = new ArrayList<>();
-		for (int i = 0; i < spawns.size(); i++) {
-			Location l = spawns.get(i);
-			String label = (i < names.size() && names.get(i) != null && !names.get(i).isBlank()) ? names.get(i)
-				: "#" + (i + 1) + " " + l.getWorld().getName() + " " + l.getBlockX() + ", " + l.getBlockZ();
-			options.add(new PickerOptions.Option(String.valueOf(i + 1), Component.text(label), null));
-		}
+		TownUtil.outposts(town).forEach((number, label) -> options.add(new PickerOptions.Option(String.valueOf(number), Component.text(label), null)));
 		ScreenFactory.pick(LanguageUtil.t("town.outposts.title", "Spawn at Outpost"), LanguageUtil.t("town.outposts.hint", "<gray>Click one to spawn there."),
 			options, 0, null, back, (p, number) -> Action.of("town outpost " + number).spawn().back(back).run(p)).open(player);
 	}

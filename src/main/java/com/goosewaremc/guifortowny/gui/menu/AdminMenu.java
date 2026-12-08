@@ -386,7 +386,7 @@ public final class AdminMenu {
 			List.of(Field.word("who", t("f.townorplayer", "Town or player")), Field.word("n", t("f.number", "Number"))),
 			m -> "townyadmin givebonus " + m.get("who") + " " + m.get("n"), false, self));
 		page.button(t("checkperm", "Check a player's permission"), can(player, "checkperm"), (p, v) -> CommandForm.open(p, t("checkperm", "Check a player's permission"), null,
-			List.of(Field.word("name", t("f.player", "Player")), Field.word("node", t("f.node", "Permission node"))),
+			List.of(Field.word("name", t("f.player", "Player")), Field.node("node", t("f.node", "Permission node"))),
 			m -> "townyadmin checkperm " + m.get("name") + " " + m.get("node"), false, self));
 		CommandForm.button(page, t("checkoutposts", "Check all outposts"), can(player, "checkoutposts"), "townyadmin checkoutposts", false, false, self);
 		CommandForm.button(page, t("reset", "<red>Reset Towny config"), can(player, "reset"), "townyadmin reset",
@@ -456,7 +456,7 @@ public final class AdminMenu {
 		page.button(t("tp.node", "Perm nodes"), (p, v) -> CommandForm.open(p, t("tp.node.title", "Add / remove a node in a group"),
 			t("tp.node.hint", "<gray>Action is addperm or removeperm."),
 			List.of(Field.word("g", t("f.group", "Group")), Field.word("action", t("f.action2", "addperm / removeperm"), "addperm"),
-				Field.word("node", t("f.node", "Permission node"))),
+				Field.node("node", t("f.node", "Permission node"))),
 			m -> "townyadmin townyperms group " + m.get("g") + " " + m.get("action") + " " + m.get("node"), false, self));
 		for (String kind : List.of("townrank", "nationrank"))
 			page.button(t("tp." + kind, kind.equals("townrank") ? "Town ranks" : "Nation ranks"),

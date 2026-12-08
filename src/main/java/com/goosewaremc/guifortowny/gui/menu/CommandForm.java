@@ -22,8 +22,16 @@ import java.util.function.Function;
 @SuppressWarnings("UnstableApiUsage")
 public final class CommandForm {
 
-	/** A text box. Word fields must be a single name or number; text fields may contain spaces. */
-	public record Field(String key, Component label, boolean text, boolean optional, String initial) {
+	/** A text box. Word fields must be a single name or number; text fields may contain spaces; node fields are permission nodes. */
+	public record Field(String key, Component label, boolean text, boolean node, boolean optional, String initial) {
+		public Field(String key, Component label, boolean text, boolean optional, String initial) {
+			this(key, label, text, false, optional, initial);
+		}
+
+		public static Field node(String key, Component label) {
+			return new Field(key, label, false, true, false, "");
+		}
+
 		public static Field word(String key, Component label) {
 			return new Field(key, label, false, false, "");
 		}
@@ -66,7 +74,7 @@ public final class CommandForm {
 			Map<String, String> values = new LinkedHashMap<>();
 			for (Field field : fields) {
 				String raw = view.getText(field.key());
-				String value = field.text() ? TextInputUtil.text(raw) : TextInputUtil.name(raw);
+				String value = field.text() ? TextInputUtil.text(raw) : field.node() ? TextInputUtil.node(raw) : TextInputUtil.name(raw);
 				if (value == null || value.isEmpty()) {
 					if (field.optional() && TextInputUtil.text(raw).isEmpty()) {
 						values.put(field.key(), "");

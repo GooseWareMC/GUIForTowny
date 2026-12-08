@@ -46,7 +46,7 @@ import java.util.logging.Level;
  *   <li>An action Towny asks to confirm asks first, with the GUI's own Confirm/Cancel; nothing is sent to Towny
  *       until Confirm. Then Towny's confirmation is accepted a tick later (no chat prompt, no Towny timer). If Towny
  *       asks about something the GUI didn't expect, its request is dropped unanswered and the GUI asks instead,
- *       sending the command again on Confirm.</li>
+ *       sending that command again on Confirm, and then the rest of the action's commands.</li>
  *   <li>A player is registered with Towny as using the GUI (GUIHelper) when they first run an action, and
  *       unregistered when they quit. Towny only sends its reply events for registered players. The GUI takes
  *       Towny's replies for the player's last action until they type a command themselves.</li>
@@ -68,11 +68,19 @@ public final class ActionRunner implements Listener {
 		volatile boolean confirming;
 		/** The player clicked the GUI's Confirm for this action, so Towny's confirmation is accepted for them. */
 		boolean asked;
+		/** That Confirm was for the first command only: if Towny asks about a later one, the player is asked again. */
+		boolean confirmedFirstOnly;
 		/** Towny asked about this action without the GUI asking first: the GUI's Confirm/Cancel is showing. */
 		volatile boolean asking;
+		/** The first of the action's commands to send; later than 0 when carrying on after Towny asked unexpectedly. */
+		final int first;
+		/** The next of the action's commands to send. */
+		volatile int next;
 
-		Pending(Action action) {
+		Pending(Action action, int first) {
 			this.action = action;
+			this.first = first;
+			this.next = first;
 		}
 	}
 
@@ -89,10 +97,10 @@ public final class ActionRunner implements Listener {
 		if (action.confirmText != null) {
 			// Ask first; nothing is sent to Towny unless the player confirms.
 			ScreenFactory.confirm(action.confirmTitle != null ? action.confirmTitle : LanguageUtil.t("confirm.title", "<gold>Please confirm"),
-				action.confirmText, backOrClose(player, action), () -> send(player, action)).open(player);
+				action.confirmText, backOrClose(player, action), () -> send(player, action, 0, false)).open(player);
 			return;
 		}
-		send(player, action);
+		send(player, action, 0, false);
 	}
 
 	/** Runs what the player confirmed in the GUI; an action it sends has Towny's confirmation accepted for them. */
@@ -109,9 +117,15 @@ public final class ActionRunner implements Listener {
 		return action.back != null ? action.back : () -> ScreenTracker.close(player);
 	}
 
-	private void send(Player player, Action action) {
+	/**
+	 * Sends the action's commands to Towny, starting from the given one.
+	 *
+	 * @param confirmedFirstOnly the player's Confirm was for the first of these commands, not for the whole action
+	 */
+	private void send(Player player, Action action, int first, boolean confirmedFirstOnly) {
 		UUID uuid = player.getUniqueId();
-		Pending pd = new Pending(action);
+		Pending pd = new Pending(action, first);
+		pd.confirmedFirstOnly = confirmedFirstOnly;
 		pd.asked = confirmedNow.contains(uuid);
 		// Towny only reports replies for players using a GUI.
 		GUIHelper.registerPlayerUsingGUI(player);
@@ -124,9 +138,7 @@ public final class ActionRunner implements Listener {
 			pd.screen = ScreenTracker.screen(player);
 		pending.put(uuid, pd);
 
-		for (String command : action.commands())
-			player.performCommand(command.startsWith("towny:") ? command : "towny:" + command);
-
+		sendCommands(player, pd);
 		if (pd.asking)
 			return; // Towny asked unexpectedly: the GUI's Confirm/Cancel is about to show; see onConfirmationSent
 
@@ -134,6 +146,17 @@ public final class ActionRunner implements Listener {
 			ScreenTracker.close(player);
 			if (!pd.confirming)
 				pending.remove(uuid, pd);
+		}
+	}
+
+	/** Sends the action's remaining commands, stopping at one Towny asks to confirm: the rest wait for the answer. */
+	private void sendCommands(Player player, Pending pd) {
+		List<String> commands = pd.action.commands();
+		while (pd.next < commands.size() && !pd.asking && !pd.confirming) {
+			if (pd.confirmedFirstOnly && pd.next > pd.first)
+				pd.asked = false;
+			String command = commands.get(pd.next++);
+			player.performCommand(command.startsWith("towny:") ? command : "towny:" + command);
 		}
 	}
 
@@ -163,7 +186,7 @@ public final class ActionRunner implements Listener {
 
 	/** Opens a screen as the one the action's replies are shown on. Replies it doesn't show yet are added once it's open. */
 	private void openScreen(Player player, Pending pd, List<Component> lines, Runnable screen) {
-		pd.screen = ScreenTracker.reserveScreen();
+		pd.screen = ScreenTracker.reserveScreen(player);
 		ScreenTracker.openAs(pd.screen, lines, screen, () -> {
 			if (pd.replies.size() > pd.shown)
 				queueRedraw(player, pd);
@@ -187,7 +210,7 @@ public final class ActionRunner implements Listener {
 	private void redraw(Player player, Pending pd) {
 		if (pending.get(player.getUniqueId()) != pd || pd.confirming || pd.asking)
 			return; // a newer action, or Towny's confirmation is being answered
-		if (pd.screen == 0 || ScreenTracker.screen(player) != pd.screen)
+		if (pd.screen == 0 || ScreenTracker.screen(player) != pd.screen || ScreenTracker.hasMovedOn(player, pd.screen))
 			return; // still loading (openScreen redraws it once it's open), or the player has moved on or closed the GUI
 		List<Component> lines = pd.replies.stream().map(ActionRunner::brighten).toList();
 		pd.shown = lines.size();
@@ -222,7 +245,7 @@ public final class ActionRunner implements Listener {
 		for (Component reply : pd.replies)
 			player.sendMessage(reply);
 		GUIForTowny.sync(player, () -> {
-			if (ScreenTracker.screen(player) <= pd.screen) // not a newer screen; the action's own may still be loading
+			if (!ScreenTracker.hasMovedOn(player, pd.screen)) // not a newer screen; the action's own may still be loading
 				ScreenTracker.close(player);
 		});
 	}
@@ -240,7 +263,7 @@ public final class ActionRunner implements Listener {
 	 * Towny asked to confirm an action the GUI started. If the player already confirmed it in the GUI, Towny's chat
 	 * prompt is skipped and its confirmation accepted a tick later, once Towny has registered it. If not (a case the
 	 * GUI didn't expect Towny to ask about), Towny's request is dropped before it's registered, so nothing waits in
-	 * Towny, and the GUI asks with Towny's question; Confirm sends the command again. HIGHEST, as it changes the event.
+	 * Towny, and the GUI asks with Towny's question; Confirm sends that command again, then the rest. HIGHEST, as it changes the event.
 	 */
 	@EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
 	public void onConfirmationSent(ConfirmationSendEvent event) {
@@ -261,6 +284,7 @@ public final class ActionRunner implements Listener {
 			}
 			Component finalQuestion = question;
 			Action action = pd.action;
+			int askedAbout = Math.max(pd.first, pd.next - 1);
 			GUIForTowny.sync(player, () -> {
 				if (pending.get(player.getUniqueId()) != pd)
 					return;
@@ -272,7 +296,7 @@ public final class ActionRunner implements Listener {
 				ScreenFactory.confirm(LanguageUtil.t("confirm.title", "<gold>Please confirm"), lines, () -> {
 					pending.remove(player.getUniqueId(), pd);
 					backOrClose(player, action).run();
-				}, () -> send(player, action)).open(player);
+				}, () -> send(player, action, askedAbout, true)).open(player);
 			});
 			return;
 		}
@@ -288,6 +312,9 @@ public final class ActionRunner implements Listener {
 		pd.confirming = false;
 		if (ConfirmationHandler.hasConfirmation(player))
 			player.performCommand("towny:" + TownySettings.getConfirmCommand());
+		sendCommands(player, pd);
+		if (pd.asking || pd.confirming)
+			return; // Towny asked about the next command too
 		if (pd.action.closeGui)
 			pending.remove(player.getUniqueId(), pd);
 		else if (!pd.replies.isEmpty())

@@ -8,7 +8,6 @@ import com.goosewaremc.guifortowny.utils.TextInputUtil;
 import com.goosewaremc.guifortowny.gui.actions.Action;
 import com.goosewaremc.guifortowny.utils.TextUtil;
 import io.papermc.paper.registry.data.dialog.input.DialogInput;
-import io.papermc.paper.registry.data.dialog.input.TextDialogInput;
 import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.CheckReturnValue;
@@ -33,22 +32,21 @@ public final class ScreenFactory {
 
 	private ScreenFactory() {}
 
-	/** Asks for one line (or several, if multiline) of text. */
+	/** Asks for one line of text. */
 	public static Screen text(Component title, @Nullable Component description, Component label,
-							String initial, int maxLength, boolean multiline, Runnable back, BiConsumer<Player, String> submit) {
-		return text(title, description, label, initial, maxLength, multiline, LanguageUtil.t("ui.submit", "<green>Confirm"), back, submit);
+							String initial, int maxLength, Runnable back, BiConsumer<Player, String> submit) {
+		return text(title, description, label, initial, maxLength, LanguageUtil.t("ui.submit", "<green>Confirm"), back, submit);
 	}
 
 	/** As above, with the submit button's label given. */
 	public static Screen text(Component title, @Nullable Component description, Component label,
-							String initial, int maxLength, boolean multiline, Component submitLabel, Runnable back, BiConsumer<Player, String> submit) {
-		TextDialogInput.Builder input = DialogInput.text("value", label)
+							String initial, int maxLength, Component submitLabel, Runnable back, BiConsumer<Player, String> submit) {
+		// The box must have room for the text already in it, which may be longer than the limit.
+		Screen page = new Screen(title).input(DialogInput.text("value", label)
 			.width(Screen.WIDE)
-			.maxLength(maxLength)
-			.initial(initial == null ? "" : initial);
-		if (multiline)
-			input.multiline(TextDialogInput.MultilineOptions.create(6, 100));
-		Screen page = new Screen(title).input(input.build()).back(back);
+			.maxLength(Math.max(maxLength, initial.length()))
+			.initial(initial)
+			.build()).back(back);
 		if (description != null)
 			page.line(description);
 		page.button(submitLabel, (p, view) -> submit.accept(p, view.getText("value")));
@@ -58,7 +56,7 @@ public final class ScreenFactory {
 	/** Asks for a single name (player, town, nation...). Re-asks if the entry isn't a valid name. */
 	public static Screen name(Component title, @Nullable Component description, Component label,
 							Runnable back, BiConsumer<Player, String> submit) {
-		return text(title, description, label, "", 64, false, back, (p, raw) -> {
+		return text(title, description, label, "", 64, back, (p, raw) -> {
 			String name = TextInputUtil.name(raw);
 			if (name == null)
 				ScreenTracker.error(p, LanguageUtil.t("error.name", "That isn't a valid name. Use letters, numbers, - and _ only."),
@@ -72,7 +70,7 @@ public final class ScreenFactory {
 	public static Screen amount(Component title, @Nullable Component description, Component label,
 							  @Nullable Double current, boolean whole, Runnable back, BiConsumer<Player, Double> submit) {
 		String initial = current == null ? "" : TextInputUtil.num(current);
-		return text(title, description, label, initial, 20, false, back, (p, raw) -> {
+		return text(title, description, label, initial, 20, back, (p, raw) -> {
 			Double value = whole ? toDouble(TextInputUtil.whole(raw)) : TextInputUtil.amount(raw);
 			if (value == null)
 				ScreenTracker.error(p, whole

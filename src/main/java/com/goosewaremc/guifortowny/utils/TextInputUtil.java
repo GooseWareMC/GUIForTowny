@@ -15,6 +15,11 @@ public final class TextInputUtil {
 	private static final Pattern CONTROL = Pattern.compile("[\\p{Cntrl}§]");
 	private static final Pattern SPACES = Pattern.compile("\\s+");
 	private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N}_.\\-]{1,64}");
+	private static final Pattern NODE = Pattern.compile("[\\p{L}\\p{N}_.\\-*]{1,256}");
+	/** Commas between thousands, like 1,000 or 12,345.50. */
+	private static final Pattern THOUSANDS = Pattern.compile("\\d{1,3}(,\\d{3})+(\\.\\d+)?");
+	/** A comma as the decimal point, like 2,5. */
+	private static final Pattern DECIMAL_COMMA = Pattern.compile("\\d+,\\d{1,2}");
 
 	private TextInputUtil() {}
 
@@ -25,16 +30,32 @@ public final class TextInputUtil {
 		return SPACES.matcher(CONTROL.matcher(raw).replaceAll("")).replaceAll(" ").trim();
 	}
 
+	/** Whether the text has characters Minecraft doesn't allow in a typed command: line breaks, other control characters and §. */
+	public static boolean hasForbiddenCharacters(String raw) {
+		return CONTROL.matcher(raw).find();
+	}
+
 	/** A single word such as a player, town or nation name. Spaces become underscores. Null if invalid. */
 	public static @Nullable String name(@Nullable String raw) {
 		String cleaned = text(raw).replace(' ', '_');
 		return NAME.matcher(cleaned).matches() ? cleaned : null;
 	}
 
-	/** A non-negative number. Null if invalid. */
+	/** A permission node, which may have wildcards (towny.command.town.*). Null if invalid. */
+	public static @Nullable String node(@Nullable String raw) {
+		String cleaned = text(raw);
+		return NODE.matcher(cleaned).matches() ? cleaned : null;
+	}
+
+	/** A non-negative number, which may be written like 1,000 or 2,5. Null if invalid. */
 	public static @Nullable Double amount(@Nullable String raw) {
+		String typed = text(raw);
+		if (THOUSANDS.matcher(typed).matches())
+			typed = typed.replace(",", "");
+		else if (DECIMAL_COMMA.matcher(typed).matches())
+			typed = typed.replace(',', '.');
 		try {
-			double value = Double.parseDouble(text(raw).replace(",", ""));
+			double value = Double.parseDouble(typed);
 			return Double.isFinite(value) && value >= 0 ? value : null;
 		} catch (NumberFormatException e) {
 			return null;
