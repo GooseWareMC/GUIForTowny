@@ -5,7 +5,7 @@ import com.palmergames.bukkit.towny.confirmations.ConfirmationHandler;
 import com.palmergames.bukkit.towny.confirmations.event.ConfirmationSendEvent;
 import com.palmergames.bukkit.towny.event.NationSpawnEvent;
 import com.palmergames.bukkit.towny.event.TownSpawnEvent;
-import com.palmergames.bukkit.towny.utils.GUIHelper;
+import com.palmergames.bukkit.towny.utils.GUIUtils;
 import com.goosewaremc.guifortowny.GUIForTowny;
 import com.goosewaremc.guifortowny.gui.components.ScreenFactory;
 import com.goosewaremc.guifortowny.utils.LanguageUtil;
@@ -47,7 +47,7 @@ import java.util.logging.Level;
  *       until Confirm. Then Towny's confirmation is accepted a tick later (no chat prompt, no Towny timer). If Towny
  *       asks about something the GUI didn't expect, its request is dropped unanswered and the GUI asks instead,
  *       sending that command again on Confirm, and then the rest of the action's commands.</li>
- *   <li>A player is registered with Towny as using the GUI (GUIHelper) when they first run an action, and
+ *   <li>A player is registered with Towny as using the GUI (GUIUtils) when they first run an action, and
  *       unregistered when they quit. Towny only sends its reply events for registered players. The GUI takes
  *       Towny's replies for the player's last action until they type a command themselves.</li>
  * </ol>
@@ -128,7 +128,7 @@ public final class ActionRunner implements Listener {
 		pd.confirmedFirstOnly = confirmedFirstOnly;
 		pd.asked = confirmedNow.contains(uuid);
 		// Towny only reports replies for players using a GUI.
-		GUIHelper.registerPlayerUsingGUI(player);
+		GUIUtils.registerPlayerUsingGUI(player);
 
 		// Replies are shown on the back screen: open it now. It may take a few ticks to load; replies that come
 		// before it shows are added once it does.
@@ -330,7 +330,7 @@ public final class ActionRunner implements Listener {
 	public void cancelAll() {
 		pending.clear();
 		for (Player player : plugin.getServer().getOnlinePlayers())
-			GUIHelper.unregisterPlayerUsingGUI(player);
+			GUIUtils.unregisterPlayerUsingGUI(player);
 	}
 
 	/**
@@ -351,6 +351,6 @@ public final class ActionRunner implements Listener {
 	public void onQuit(PlayerQuitEvent event) {
 		pending.remove(event.getPlayer().getUniqueId());
 		ScreenTracker.forget(event.getPlayer());
-		GUIHelper.unregisterPlayerUsingGUI(event.getPlayer());
+		GUIUtils.unregisterPlayerUsingGUI(event.getPlayer());
 	}
 }
