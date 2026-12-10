@@ -5,7 +5,7 @@ A point-and-click interface for [Towny](https://github.com/TownyAdvanced/Towny),
 ## 📦 Installation
 - Check that your server is running [Paper](https://papermc.io/downloads/paper) 1.21.7+ or [Folia](https://papermc.io/downloads/folia) 1.21.7+
 - Check that your server is running  [Towny](https://github.com/TownyAdvanced/Towny/releases) 0.103.4.0+.
-- Download the plugin .jar file from [HERE](https://github.com/GooseWareMC/GUIForTowny/releases/latest), put it in your server's `plugins` folder, and restart the server.
+- Download the .jar file from [HERE](https://github.com/GooseWareMC/GUIForTowny/releases/latest), put it in your server's `plugins` folder, and restart the server.
 
 ## 🚀 Quick Start
 - Press **G** or type **`/gft`**.
