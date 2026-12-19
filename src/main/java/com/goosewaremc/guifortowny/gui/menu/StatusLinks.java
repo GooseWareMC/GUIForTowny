@@ -22,6 +22,8 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -56,9 +58,6 @@ public final class StatusLinks {
 	}
 
 	public static Component redirect(Component component, Player player, Runnable back) {
-		Component refused = reasonNotToSpawn(component, player);
-		if (refused != null)
-			return TextUtil.grey(component).hoverEvent(HoverEvent.showText(refused));
 		Component result = component;
 		ClickEvent click = component.clickEvent();
 		// A command click's text starts with "/". Checked this way rather than by the click's action, whose
@@ -68,9 +67,21 @@ public final class StatusLinks {
 			if (target != null)
 				result = result.clickEvent(ClickEvent.callback(audience -> GUIForTowny.sync(player, target), OPTIONS));
 		}
-		if (!result.children().isEmpty())
-			result = result.children(result.children().stream().map(child -> redirect(child, player, back)).toList());
-		return result;
+		if (result.children().isEmpty())
+			return result;
+		if (result.children().stream().noneMatch(child -> reasonNotToSpawn(child, player) != null))
+			return result.children(result.children().stream().map(child -> redirect(child, player, back)).toList());
+
+		// Text takes on the click of the text it's inside, and in Towny's lists the whole row opens the town or nation. So that
+		// a greyed-out spawn does nothing when clicked, the parts are put side by side, the others keeping the row's style.
+		List<Component> parts = new ArrayList<>();
+		parts.add(result.children(List.of()));
+		for (Component child : result.children()) {
+			Component refused = reasonNotToSpawn(child, player);
+			parts.add(refused != null ? TextUtil.grey(child).hoverEvent(HoverEvent.showText(refused))
+				: redirect(child, player, back).applyFallbackStyle(result.style()));
+		}
+		return Component.empty().children(parts);
 	}
 
 	/** If the part is a [Spawn] link Towny would refuse this player: why. Otherwise null. */
