@@ -49,7 +49,7 @@ public final class ScreenFactory {
 			.build()).back(back);
 		if (description != null)
 			page.line(description);
-		page.button(submitLabel, (p, view) -> submit.accept(p, view.getText("value")));
+		page.submitButton(submitLabel, (p, view) -> submit.accept(p, view.getText("value")));
 		return page;
 	}
 
@@ -97,7 +97,7 @@ public final class ScreenFactory {
 	public static Screen confirm(Component title, List<Component> lines, Runnable back, Runnable yes) {
 		return new Screen(title)
 			.lines(lines)
-			.button(LanguageUtil.t("confirm.yes", "<green>Confirm"), (p, v) -> GUIForTowny.get().runner().confirmed(p, yes))
+			.submitButton(LanguageUtil.t("confirm.yes", "<green>Confirm"), (p, v) -> GUIForTowny.get().runner().confirmed(p, yes))
 			.button(LanguageUtil.t("confirm.no", "<red>Cancel"), (p, v) -> back.run());
 	}
 
@@ -118,7 +118,7 @@ public final class ScreenFactory {
 			initial[i] = toggles.get(i).state().getAsBoolean();
 			page.input(DialogInput.bool("t" + i, toggles.get(i).label()).initial(initial[i]).build());
 		}
-		page.button(LanguageUtil.t("ui.save", "<green>Save changes"), (p, view) -> {
+		page.submitButton(LanguageUtil.t("ui.save", "<green>Save changes"), (p, view) -> {
 			List<String> commands = new ArrayList<>();
 			List<BooleanSupplier> checks = new ArrayList<>();
 			for (int i = 0; i < toggles.size(); i++) {

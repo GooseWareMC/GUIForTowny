@@ -243,7 +243,7 @@ public final class ResidentMenu {
 		if (myTown != null && myTown.equals(theirTown)) {
 			Town town = myTown;
 			if (PermissionUtil.can(player, "town.set.title"))
-				Setting.text(page, player, "town.set.title", LanguageUtil.t("res.settitle", "<green>Set title"), target::getTitle, 32, false, "town set title " + name, null, self);
+				Setting.text(page, player, "town.set.title", LanguageUtil.t("res.settitle", "<green>Set title"), target::getTitle, 32, false, "town set title " + name, "", self);
 			if (PermissionUtil.can(player, "town.set.surname"))
 				Setting.text(page, player, "town.set.surname", LanguageUtil.t("res.setsurname", "<green>Set surname"), target::getSurname, 32, false, "town set surname " + name, null, self);
 			if (PermissionUtil.can(player, "town.trust"))
@@ -285,7 +285,7 @@ public final class ResidentMenu {
 		if (myNation != null && myNation.hasResident(target)) {
 			Nation nation = myNation;
 			if (PermissionUtil.can(player, "nation.set.title"))
-				Setting.text(page, player, "nation.set.title", LanguageUtil.t("res.nsettitle", "<green>Set nation title"), target::getTitle, 32, false, "nation set title " + name, null, self);
+				Setting.text(page, player, "nation.set.title", LanguageUtil.t("res.nsettitle", "<green>Set nation title"), target::getTitle, 32, false, "nation set title " + name, "", self);
 			if (PermissionUtil.can(player, "nation.set.surname"))
 				Setting.text(page, player, "nation.set.surname", LanguageUtil.t("res.nsetsurname", "<green>Set nation surname"), target::getSurname, 32, false, "nation set surname " + name, null, self);
 			if (PermissionUtil.can(player, "nation.set.king") && nation.isKing(me))

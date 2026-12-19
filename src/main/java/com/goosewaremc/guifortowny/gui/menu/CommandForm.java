@@ -70,7 +70,7 @@ public final class CommandForm {
 			page.line(description);
 		for (Field field : fields)
 			page.input(DialogInput.text(field.key(), field.label()).width(300).maxLength(256).initial(field.initial()).build());
-		page.button(dangerous ? LanguageUtil.t("form.run.danger", "<red>Run") : LanguageUtil.t("form.run", "<green>Run"), (p, view) -> {
+		page.submitButton(dangerous ? LanguageUtil.t("form.run.danger", "<red>Run") : LanguageUtil.t("form.run", "<green>Run"), (p, view) -> {
 			Map<String, String> values = new LinkedHashMap<>();
 			for (Field field : fields) {
 				String raw = view.getText(field.key());

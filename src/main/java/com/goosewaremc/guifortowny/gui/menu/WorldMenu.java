@@ -145,7 +145,7 @@ public final class WorldMenu {
 		new Screen(LanguageUtil.t("world.minadj", "⚙ Minimum adjacency"))
 			.line(LanguageUtil.t("world.minadj.hint", "<gray>How many of a town's plots a new claim must touch."))
 			.input(DialogInput.singleOption("n", LanguageUtil.t("world.minadj.label", "Minimum adjacency"), options).build())
-			.button(LanguageUtil.t("ui.submit", "<green>Confirm"), (p, v) -> {
+			.submitButton(LanguageUtil.t("ui.submit", "<green>Confirm"), (p, v) -> {
 				String choice = v.getText("n");
 				int n = choice == null ? current : Integer.parseInt(choice);
 				Action.of(base + " set minadjacency " + n).check(() -> world.getMinAdjacentChunks() == n)

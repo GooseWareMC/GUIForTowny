@@ -22,6 +22,7 @@ import com.goosewaremc.guifortowny.utils.LanguageUtil;
 import com.goosewaremc.guifortowny.gui.components.Screen;
 import com.goosewaremc.guifortowny.utils.ResidentUtil;
 import com.goosewaremc.guifortowny.utils.EconomyUtil;
+import com.goosewaremc.guifortowny.utils.SpawnUtil;
 import com.goosewaremc.guifortowny.utils.PermissionUtil;
 import com.goosewaremc.guifortowny.gui.screentracker.ScreenTracker;
 import com.goosewaremc.guifortowny.utils.TownUtil;
@@ -98,7 +99,6 @@ public final class TownMenu {
 	public static void allTowns(Screen page, Player player, Resident res, Runnable self) {
 		GovList.show(page, player, GovList.Kind.TOWNS, self,
 			pg -> {
-				GovList.topButton(pg, player, GovList.Kind.TOWNS, self);
 				pg.button(LanguageUtil.t("alltowns.nearby", "⌖ Nearby Towns"), PermissionUtil.can(player, "town.nearby"), (p, v) -> nearby(p, self));
 				pg.button(LanguageUtil.t("alltowns.invites", "<green>Town Join Invites"), (p, v) -> InviteMenu.townJoin(p, self));
 				foundOrJoinButtons(pg, player, res, self);
@@ -185,7 +185,7 @@ public final class TownMenu {
 
 		if (own) {
 			// Fixed layout, two per row: buttons the player can't use are greyed out rather than removed.
-			page.button(TextUtil.spawnAt(town), (p, v) -> Action.of("town spawn").spawn().back(self).run(p));
+			page.button(TextUtil.spawnAt(town), SpawnUtil.canSpawn(player, town), (p, v) -> Action.of("town spawn").spawn().back(self).run(p));
 			page.button(LanguageUtil.t("town.board", "✎ Change Board"), PermissionUtil.can(player, "town.set.board"), (p, v) -> Setting.board(p, town::getBoard, "town set board", self));
 
 			page.button(LanguageUtil.t("town.invite", "<green>✉ Invite Players"), PermissionUtil.canAny(player, "town.invite.add", "town.invite.sent"), (p, v) -> invites(p, town, self));
@@ -203,7 +203,7 @@ public final class TownMenu {
 				"town.set.plottax", "town.set.shoptax", "town.set.embassytax", "town.set.plotprice", "town.set.shopprice", "town.set.embassyprice",
 				"town.set.spawncost", "town.set.taxpercentcap", "town.set.mapcolor", "town.set.homeblock", "town.set.spawn", "town.set.outpost"), (p, v) -> settings(p, town, self));
 
-			page.button(LanguageUtil.t("town.outposts", "➜ Spawn at Outpost"), town.hasOutpostSpawn() && PermissionUtil.can(player, "town.outpost.list"), (p, v) -> outposts(p, town, self));
+			page.button(LanguageUtil.t("town.outposts", "➜ Spawn at Outpost"), SpawnUtil.canSpawnAtOutposts(player, town) && PermissionUtil.can(player, "town.outpost.list"), (p, v) -> outposts(p, town, self));
 			page.button(LanguageUtil.t("town.jail", "⛓ Jail"), PermissionUtil.canAny(player, "town.jail", "town.unjail", "town.jail.list", "town.set.primaryjail"),
 				(p, v) -> jail(p, town, self));
 
@@ -255,7 +255,7 @@ public final class TownMenu {
 					.confirm(LanguageUtil.t("town.reclaim.confirm", "Reclaim <name> and become its mayor?", "name", town.getName()))
 					.check(() -> !town.isRuined()).ok(LanguageUtil.t("town.reclaim.ok", "The town is yours again.")).back(self).run(p));
 		} else {
-			page.button(TextUtil.spawnAt(town), (p, v) -> Action.of("town spawn " + town.getName() + " -ignore").confirm(EconomyUtil.spawnQuestion(p, town)).spawn().back(self).run(p));
+			page.button(TextUtil.spawnAt(town), SpawnUtil.canSpawn(player, town), (p, v) -> Action.of("town spawn " + town.getName() + " -ignore").confirm(EconomyUtil.spawnQuestion(p, town)).spawn().back(self).run(p));
 			// /t baltop <town>: refused while the player's own town is ruined.
 			Town myTown = res.getTownOrNull();
 			page.button(LanguageUtil.t("bank.baltop", "$ Richest members"), EconomyUtil.eco() && (myTown == null || !myTown.isRuined()),
@@ -412,7 +412,7 @@ public final class TownMenu {
 				SingleOptionDialogInput.OptionEntry.create("rect", LanguageUtil.t("town.area.rect", "Square"), true),
 				SingleOptionDialogInput.OptionEntry.create("circle", LanguageUtil.t("town.area.circle", "Circle"), false))).build())
 			.input(DialogInput.numberRange("radius", LanguageUtil.t("town.area.radius", "Radius"), 1, 10).step(1f).initial(2f).build())
-			.button(claim ? LanguageUtil.t("town.area.go.claim", "<green>Claim") : LanguageUtil.t("town.area.go.unclaim", "<red>Unclaim"), (p, v) -> {
+			.submitButton(claim ? LanguageUtil.t("town.area.go.claim", "<green>Claim") : LanguageUtil.t("town.area.go.unclaim", "<red>Unclaim"), (p, v) -> {
 				String shape = "circle".equals(v.getText("shape")) ? "circle" : "rect";
 				Float radius = v.getFloat("radius");
 				int r = radius == null ? 1 : Math.max(1, Math.round(radius));
@@ -697,7 +697,8 @@ public final class TownMenu {
 
 	static void jailForm(Player player, String name, Runnable back) {
 		ScreenFactory.amount(LanguageUtil.t("town.jail.form", "Jail <name>", "name", name), null, LanguageUtil.t("town.jail.hours", "Hours"), 1.0, true, back,
-			(p, hours) -> Action.of("town jail " + name + " " + TextInputUtil.num(hours))
+			// Towny reads a plain number as seconds.
+			(p, hours) -> Action.of("town jail " + name + " " + Math.round(hours * 3600))
 				.check(() -> {
 					Resident r = ResidentUtil.resident(name);
 					return r != null && r.isJailed();

@@ -44,7 +44,8 @@ import java.util.logging.Level;
  *   <li>An action with a "then" screen (joining a town, say) moves to it once its check passes, and later replies
  *       are shown there.</li>
  *   <li>An action Towny asks to confirm asks first, with the GUI's own Confirm/Cancel; nothing is sent to Towny
- *       until Confirm. Then Towny's confirmation is accepted a tick later (no chat prompt, no Towny timer). If Towny
+ *       until Confirm. Then Towny's confirmation is accepted a tick later (no chat prompt, no Towny timer). Only
+ *       confirmations for the player's own command are taken: another player's request goes to chat as normal. If Towny
  *       asks about something the GUI didn't expect, its request is dropped unanswered and the GUI asks instead,
  *       sending that command again on Confirm, and then the rest of the action's commands.</li>
  *   <li>A player is registered with Towny as using the GUI (GUIUtils) when they first run an action, and
@@ -72,6 +73,8 @@ public final class ActionRunner implements Listener {
 		boolean confirmedFirstOnly;
 		/** Towny asked about this action without the GUI asking first: the GUI's Confirm/Cancel is showing. */
 		volatile boolean asking;
+		/** Towny approved the action's spawn: the GUI has closed, and everything from now on goes to chat. */
+		volatile boolean spawnApproved;
 		/** The first of the action's commands to send; later than 0 when carrying on after Towny asked unexpectedly. */
 		final int first;
 		/** The next of the action's commands to send. */
@@ -167,7 +170,7 @@ public final class ActionRunner implements Listener {
 	 */
 	public boolean takeReply(Player player, Component message) {
 		Pending pd = pending.get(player.getUniqueId());
-		if (pd == null || pd.action.closeGui)
+		if (pd == null || pd.action.closeGui || pd.spawnApproved)
 			return false; // not from a GUI action, or an action whose replies go to chat
 		if (pd.action.replyIsEcho) {
 			// The reply is the player's own chat message: it goes to chat; the GUI shows the ok message once.
@@ -208,7 +211,7 @@ public final class ActionRunner implements Listener {
 	 * screens open and redraw on the player's thread, one at a time, so the check can't be overtaken.
 	 */
 	private void redraw(Player player, Pending pd) {
-		if (pending.get(player.getUniqueId()) != pd || pd.confirming || pd.asking)
+		if (pending.get(player.getUniqueId()) != pd || pd.confirming || pd.asking || pd.spawnApproved)
 			return; // a newer action, or Towny's confirmation is being answered
 		if (pd.screen == 0 || ScreenTracker.screen(player) != pd.screen || ScreenTracker.hasMovedOn(player, pd.screen))
 			return; // still loading (openScreen redraws it once it's open), or the player has moved on or closed the GUI
@@ -236,12 +239,14 @@ public final class ActionRunner implements Listener {
 
 	/**
 	 * The spawn is going ahead: the GUI gets out of the way, so the player can stand still for any warm-up. Replies
-	 * so far, and from now on, go to chat. Towny may fire this off the player's thread (while finding a safe spot).
+	 * so far, and from now on, go to chat. The action is kept, as Towny may still ask about the cost, which the player
+	 * has already confirmed in the GUI. Towny may fire this off the player's thread (while finding a safe spot).
 	 */
 	private void spawnApproved(Player player) {
 		Pending pd = pending.get(player.getUniqueId());
-		if (pd == null || !pd.action.spawn || !pending.remove(player.getUniqueId(), pd))
+		if (pd == null || !pd.action.spawn || pd.spawnApproved)
 			return;
+		pd.spawnApproved = true;
 		for (Component reply : pd.replies)
 			player.sendMessage(reply);
 		GUIForTowny.sync(player, () -> {
@@ -272,6 +277,12 @@ public final class ActionRunner implements Listener {
 		Pending pd = pending.get(player.getUniqueId());
 		if (pd == null)
 			return;
+		if (pd.spawnApproved) {
+			if (!pd.asked)
+				return; // the GUI has closed, so Towny asks in chat
+		} else if (GUIUtils.getGUIUserWithCommandBeingExecutedByThisThread(player) == null) {
+			return; // not from the player's own command: it's another player's request, which they answer in chat
+		}
 		if (!pd.asked) {
 			event.setCancelled(true);
 			event.setCancelMessage("");
@@ -315,7 +326,7 @@ public final class ActionRunner implements Listener {
 		sendCommands(player, pd);
 		if (pd.asking || pd.confirming)
 			return; // Towny asked about the next command too
-		if (pd.action.closeGui)
+		if (pd.action.closeGui || pd.spawnApproved)
 			pending.remove(player.getUniqueId(), pd);
 		else if (!pd.replies.isEmpty())
 			queueRedraw(player, pd); // replies that came while the confirmation was waiting

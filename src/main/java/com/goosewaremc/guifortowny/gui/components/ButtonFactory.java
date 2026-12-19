@@ -17,14 +17,16 @@ import java.util.logging.Level;
 @SuppressWarnings("UnstableApiUsage")
 final class ButtonFactory {
 
-	private static final ClickCallback.Options OPTIONS = ClickCallback.Options.builder()
-		.uses(ClickCallback.UNLIMITED_USES)
-		.lifetime(Duration.ofMinutes(30))
-		.build();
+	private static final ClickCallback.Options OPTIONS = options(ClickCallback.UNLIMITED_USES);
+	private static final ClickCallback.Options ONCE = options(1);
 
 	private ButtonFactory() {}
 
-	private static DialogAction action(Screen.Click click) {
+	private static ClickCallback.Options options(int uses) {
+		return ClickCallback.Options.builder().uses(uses).lifetime(Duration.ofMinutes(30)).build();
+	}
+
+	private static DialogAction action(Screen.Click click, ClickCallback.Options options) {
 		return DialogAction.customClick((view, audience) -> {
 			if (!(audience instanceof Player player))
 				return;
@@ -37,15 +39,24 @@ final class ButtonFactory {
 					player.sendMessage(LanguageUtil.t("error.generic", "<red>Something went wrong in the Towny GUI. Please tell an admin."));
 				}
 			});
-		}, OPTIONS);
+		}, options);
 	}
 
 	static ActionButton button(Component label, @Nullable Component tooltip, int width, @Nullable Screen.Click click) {
+		return button(label, tooltip, width, click, OPTIONS);
+	}
+
+	/** A button that works once, so a double click can't do the same thing twice. */
+	static ActionButton buttonOnce(Component label, int width, Screen.Click click) {
+		return button(label, null, width, click, ONCE);
+	}
+
+	private static ActionButton button(Component label, @Nullable Component tooltip, int width, @Nullable Screen.Click click, ClickCallback.Options options) {
 		ActionButton.Builder builder = ActionButton.builder(label).width(width);
 		if (tooltip != null)
 			builder.tooltip(tooltip);
 		if (click != null)
-			builder.action(action(click));
+			builder.action(action(click, options));
 		return builder.build();
 	}
 

@@ -92,7 +92,7 @@ public final class PlotMenu {
 		page.button(town != null ? LanguageUtil.t("plot.towninfo", "⌂ <town>", "town", town.getName()) : LanguageUtil.t("plot.towninfo.none", "⌂ No town"),
 			town != null, (p, v) -> TownMenu.open(p, town, self));
 		page.button(LanguageUtil.t("plot.setup", "✎ Type, name & limits"), PermissionUtil.canAny(player, "plot.set.reset", "plot.set.shop", "plot.set.embassy", "plot.set.arena", "plot.set.wilds", "plot.set.inn", "plot.set.jail", "plot.set.name"), (p, v) -> setup(p, tb, self));
-		page.button(LanguageUtil.t("plot.rules", "⚖ Plot rules"), PermissionUtil.canAny(player, "plot.toggle.pvp", "plot.toggle.fire", "plot.toggle.explosion", "plot.toggle.mobs"), (p, v) -> rules(p, tb, self));
+		page.button(LanguageUtil.t("plot.rules", "⚖ Plot rules"), PermissionUtil.canAny(player, "plot.toggle.pvp", "plot.toggle.fire", "plot.toggle.explosion", "plot.toggle.mobs", "plot.asmayor"), (p, v) -> rules(p, tb, self));
 		page.button(LanguageUtil.t("plot.perms", "⛏ Plot permissions"), PermissionUtil.can(player, "plot.set.perm"), (p, v) -> perms(p, tb, self));
 		page.button(LanguageUtil.t("plot.trust", "✔ Trusted players (<n>)", "n", tb.getTrustedResidents().size()), PermissionUtil.can(player, "plot.trust"), (p, v) -> ManagedList.open(p, new ManagedList.Spec(
 			LanguageUtil.t("plot.trust.title", "Trusted on this plot"), LanguageUtil.t("plot.trust.hint", "<gray>Trusted players can do anything on this plot."),
@@ -114,7 +114,8 @@ public final class PlotMenu {
 				.check(() -> tb.isForSale() && Math.abs(tb.getPlotPrice() - price) < 0.005)
 				.ok(LanguageUtil.t("plot.sell.ok", "For sale for <price>.", "price", EconomyUtil.money(price))).back(self).run(pl)).open(p));
 		// Only when they apply: buying, taking off sale, giving back, evicting, jail cells.
-		if (tb.isForSale() && !mine && PermissionUtil.can(player, "plot.claim"))
+		boolean groupForSale = tb.hasPlotObjectGroup() && tb.getPlotObjectGroup().isForSale();
+		if ((tb.isForSale() || groupForSale) && !mine && PermissionUtil.can(player, "plot.claim"))
 			page.button(LanguageUtil.t("plot.buy", "<green>$ Buy this plot"), (p, v) -> Action.of("plot claim")
 				.confirm(tb.hasPlotObjectGroup()
 					? LanguageUtil.t("plot.buy.group.confirm", "Buy all <n> plots of <name> for <price>?", "n", tb.getPlotObjectGroup().getTownBlocks().size(),
@@ -182,17 +183,19 @@ public final class PlotMenu {
 
 	private static void rules(Player player, TownBlock tb, Runnable back) {
 		List<ScreenFactory.Toggle> toggles = new ArrayList<>();
-		rule(toggles, player, "pvp", LanguageUtil.t("plot.rule.pvp", "PvP"), () -> tb.getPermissions().pvp);
-		rule(toggles, player, "fire", LanguageUtil.t("plot.rule.fire", "Fire spread"), () -> tb.getPermissions().fire);
-		rule(toggles, player, "explosion", LanguageUtil.t("plot.rule.explosion", "Explosions"), () -> tb.getPermissions().explosion);
-		rule(toggles, player, "mobs", LanguageUtil.t("plot.rule.mobs", "Hostile mobs"), () -> tb.getPermissions().mobs);
-		toggles.add(new ScreenFactory.Toggle(LanguageUtil.t("plot.rule.taxed", "Taxed"), tb::isTaxed, on -> "plot toggle taxed " + (on ? "on" : "off")));
+		rule(toggles, player, "plot toggle ", "pvp", LanguageUtil.t("plot.rule.pvp", "PvP"), () -> tb.getPermissions().pvp);
+		rule(toggles, player, "plot toggle ", "fire", LanguageUtil.t("plot.rule.fire", "Fire spread"), () -> tb.getPermissions().fire);
+		rule(toggles, player, "plot toggle ", "explosion", LanguageUtil.t("plot.rule.explosion", "Explosions"), () -> tb.getPermissions().explosion);
+		rule(toggles, player, "plot toggle ", "mobs", LanguageUtil.t("plot.rule.mobs", "Hostile mobs"), () -> tb.getPermissions().mobs);
+		if (PermissionUtil.can(player, "plot.asmayor"))
+			toggles.add(new ScreenFactory.Toggle(LanguageUtil.t("plot.rule.taxed", "Taxed"), tb::isTaxed, on -> "plot toggle taxed " + (on ? "on" : "off")));
 		ScreenFactory.toggles(LanguageUtil.t("plot.rules.title", "<gold>Plot rules"), null, toggles, back, null).open(player);
 	}
 
-	private static void rule(List<ScreenFactory.Toggle> toggles, Player player, String word, Component label, BooleanSupplier state) {
+	/** Adds a rule if the player may change it. Towny checks the same node for one plot and for a whole group. */
+	private static void rule(List<ScreenFactory.Toggle> toggles, Player player, String command, String word, Component label, BooleanSupplier state) {
 		if (PermissionUtil.can(player, "plot.toggle." + word))
-			toggles.add(new ScreenFactory.Toggle(label, state, on -> "plot toggle " + word + (on ? " on" : " off")));
+			toggles.add(new ScreenFactory.Toggle(label, state, on -> command + word + (on ? " on" : " off")));
 	}
 
 	private static void perms(Player player, TownBlock tb, Runnable back) {
@@ -242,13 +245,14 @@ public final class PlotMenu {
 		Setting.name(page, player, "plot.group.rename", LanguageUtil.t("plot.group.rename", "Rename group"), group::getName, "plot group rename", self);
 		page.button(LanguageUtil.t("plot.group.settype", "Change type of all"), PermissionUtil.can(player, "plot.group.set"), (p, v) -> ScreenFactory.pick(LanguageUtil.t("plot.group.settype", "Change type of all"), null,
 			PickerOptions.stringOptions(TYPES), 0, null, self, (pl, type) -> Action.of("plot group set " + type).back(self).run(pl)).open(p));
-		page.button(LanguageUtil.t("plot.group.rules", "⚙ Rules for all"), PermissionUtil.can(player, "plot.group.toggle"), (p, v) -> {
+		page.button(LanguageUtil.t("plot.group.rules", "⚙ Rules for all"), PermissionUtil.can(player, "plot.group.toggle")
+				&& PermissionUtil.canAny(player, "plot.toggle.pvp", "plot.toggle.fire", "plot.toggle.explosion", "plot.toggle.mobs"), (p, v) -> {
 			List<ScreenFactory.Toggle> toggles = new ArrayList<>();
 			TownyPermission gp = group.getPermissions();
-			toggles.add(new ScreenFactory.Toggle(LanguageUtil.t("plot.rule.pvp", "PvP"), () -> gp.pvp, on -> "plot group toggle pvp " + (on ? "on" : "off")));
-			toggles.add(new ScreenFactory.Toggle(LanguageUtil.t("plot.rule.fire", "Fire spread"), () -> gp.fire, on -> "plot group toggle fire " + (on ? "on" : "off")));
-			toggles.add(new ScreenFactory.Toggle(LanguageUtil.t("plot.rule.explosion", "Explosions"), () -> gp.explosion, on -> "plot group toggle explosion " + (on ? "on" : "off")));
-			toggles.add(new ScreenFactory.Toggle(LanguageUtil.t("plot.rule.mobs", "Hostile mobs"), () -> gp.mobs, on -> "plot group toggle mobs " + (on ? "on" : "off")));
+			rule(toggles, p, "plot group toggle ", "pvp", LanguageUtil.t("plot.rule.pvp", "PvP"), () -> gp.pvp);
+			rule(toggles, p, "plot group toggle ", "fire", LanguageUtil.t("plot.rule.fire", "Fire spread"), () -> gp.fire);
+			rule(toggles, p, "plot group toggle ", "explosion", LanguageUtil.t("plot.rule.explosion", "Explosions"), () -> gp.explosion);
+			rule(toggles, p, "plot group toggle ", "mobs", LanguageUtil.t("plot.rule.mobs", "Hostile mobs"), () -> gp.mobs);
 			ScreenFactory.toggles(LanguageUtil.t("plot.group.rules", "⚙ Rules for all"), null, toggles, self, null).open(p);
 			});
 		page.button(LanguageUtil.t("plot.group.sell", "<red>Sell the whole group"), PermissionUtil.can(player, "plot.group.forsale"), (p, v) -> ScreenFactory.amount(LanguageUtil.t("plot.group.sell", "<red>Sell the whole group"), null,

@@ -87,6 +87,15 @@ public final class Screen {
 		return this;
 	}
 
+	/**
+	 * A button that sends what the player confirmed or filled in. It works once, so a double click can't send it twice;
+	 * the click must always lead to a screen made anew.
+	 */
+	public Screen submitButton(Component label, Click click) {
+		buttons.add(ButtonFactory.buttonOnce(label, WIDTH, click));
+		return this;
+	}
+
 	public Screen button(Component label, Click click) {
 		return button(label, null, click);
 	}

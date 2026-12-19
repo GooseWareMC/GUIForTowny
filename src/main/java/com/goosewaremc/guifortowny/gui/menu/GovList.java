@@ -7,7 +7,6 @@ import com.palmergames.bukkit.towny.object.comparators.ComparatorCaches;
 import com.palmergames.bukkit.towny.object.comparators.ComparatorType;
 import com.palmergames.bukkit.util.ChatTools;
 import com.palmergames.util.Pair;
-import com.goosewaremc.guifortowny.gui.actions.Action;
 import com.goosewaremc.guifortowny.utils.LanguageUtil;
 import com.goosewaremc.guifortowny.gui.components.Screen;
 import com.goosewaremc.guifortowny.utils.EconomyUtil;
@@ -168,27 +167,6 @@ public final class GovList {
 				});
 			}
 		extraButtons.accept(page);
-		page.open(player);
-	}
-
-	/** "Top Towns" / "Top Nations": Towny's /towny top lists, each shown as Towny prints it at the bottom of the screen. */
-	public static void topButton(Screen page, Player player, Kind kind, Runnable back) {
-		Component label = kind == Kind.TOWNS ? LanguageUtil.t("list.top.towns", "♕ Top Towns") : LanguageUtil.t("list.top.nations", "♕ Top Nations");
-		page.button(label, PermissionUtil.canAny(player, "towny.top.residents", "towny.top.land", "towny.top.balance"), (p, v) -> top(p, kind, label, back));
-	}
-
-	private static void top(Player player, Kind kind, Component title, Runnable back) {
-		Runnable self = () -> top(player, kind, title, back);
-		String which = kind == Kind.TOWNS ? "town" : "nation";
-		Screen page = new Screen(title).back(back);
-		page.button(LanguageUtil.t("list.top.residents", "Most Residents"), PermissionUtil.can(player, "towny.top.residents"),
-			(p, v) -> Action.of("towny top residents " + which).back(self).run(p));
-		if (kind == Kind.TOWNS)
-			page.button(LanguageUtil.t("list.top.land", "Most Land"), PermissionUtil.can(player, "towny.top.land"),
-				(p, v) -> Action.of("towny top land town").back(self).run(p));
-		if (EconomyUtil.eco())
-			page.button(LanguageUtil.t("list.top.balance", "Top Bank Balances"), PermissionUtil.can(player, "towny.top.balance"),
-				(p, v) -> Action.of("towny top balance " + which).back(self).run(p));
 		page.open(player);
 	}
 
