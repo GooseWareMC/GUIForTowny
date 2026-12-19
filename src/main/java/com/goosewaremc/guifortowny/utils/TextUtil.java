@@ -5,7 +5,9 @@ import com.palmergames.bukkit.towny.object.Town;
 import com.palmergames.bukkit.towny.object.TownyObject;
 import com.palmergames.bukkit.util.Colors;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.jetbrains.annotations.Nullable;
 
 /** Small helpers for Towny's text and names, and text used on several screens. */
@@ -16,6 +18,11 @@ public final class TextUtil {
 	/** Turns a line of Towny text (MiniMessage, legacy &/§ colour codes or hex) into a Component. */
 	public static Component text(String towny) {
 		return MiniMessage.miniMessage().deserialize(Colors.translateLegacyCharacters(Colors.translateLegacyHex(towny)));
+	}
+
+	/** The same text in the grey of things that can't be used, without its clicks and hover text. */
+	public static Component grey(Component text) {
+		return Component.text(PlainTextComponentSerializer.plainText().serialize(text), NamedTextColor.DARK_GRAY);
 	}
 
 	public static String nameOr(@Nullable TownyObject object, String fallback) {

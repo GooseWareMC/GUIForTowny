@@ -163,7 +163,7 @@ public final class ScreenFactory {
 
 		int from = pageNo * PER_PAGE;
 		for (PickerOptions.Option option : options.subList(from, Math.min(options.size(), from + PER_PAGE)))
-			page.button(option.label(), option.tooltip(), (p, v) -> onPick.accept(p, option.id()));
+			page.buttonUnless(option.reasonNotToPick(), option.label(), option.tooltip(), (p, v) -> onPick.accept(p, option.id()));
 
 		if (pageNo > 0)
 			page.button(LanguageUtil.t("ui.prev", "◀ Previous"), (p, v) -> pick(title, description, options, pageNo - 1, typeLabel, back, onPick).open(p));

@@ -3,6 +3,7 @@ package com.goosewaremc.guifortowny.gui.components;
 import com.goosewaremc.guifortowny.GUIForTowny;
 import com.goosewaremc.guifortowny.events.ScreenEvent;
 import com.goosewaremc.guifortowny.utils.LanguageUtil;
+import com.goosewaremc.guifortowny.utils.TextUtil;
 import com.goosewaremc.guifortowny.gui.screentracker.ScreenTracker;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.dialog.DialogResponseView;
@@ -15,8 +16,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.event.ClickCallback;
 import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
@@ -107,8 +106,16 @@ public final class Screen {
 	public Screen button(Component label, @Nullable Component tooltip, boolean enabled, Click click) {
 		if (enabled)
 			return button(label, tooltip, click);
-		Component grey = Component.text(PlainTextComponentSerializer.plainText().serialize(label), NamedTextColor.DARK_GRAY);
-		buttons.add(ButtonFactory.button(grey, LanguageUtil.t("ui.unavailable", "<gray>Not available"), WIDTH, (p, v) -> {
+		return greyButton(label, LanguageUtil.t("ui.unavailable", "<gray>Not available"));
+	}
+
+	/** A button that's greyed out if there's a reason it can't be used, with the reason as its tooltip. */
+	public Screen buttonUnless(@Nullable Component reason, Component label, @Nullable Component tooltip, Click click) {
+		return reason == null ? button(label, tooltip, click) : greyButton(label, reason);
+	}
+
+	private Screen greyButton(Component label, Component tooltip) {
+		buttons.add(ButtonFactory.button(TextUtil.grey(label), tooltip, WIDTH, (p, v) -> {
 			if (refresh != null)
 				refresh.run();
 			else

@@ -185,7 +185,7 @@ public final class TownMenu {
 
 		if (own) {
 			// Fixed layout, two per row: buttons the player can't use are greyed out rather than removed.
-			page.button(TextUtil.spawnAt(town), SpawnUtil.canSpawn(player, town), (p, v) -> Action.of("town spawn").spawn().back(self).run(p));
+			page.buttonUnless(SpawnUtil.reasonNotToSpawn(player, town), TextUtil.spawnAt(town), null, (p, v) -> Action.of("town spawn").spawn().back(self).run(p));
 			page.button(LanguageUtil.t("town.board", "✎ Change Board"), PermissionUtil.can(player, "town.set.board"), (p, v) -> Setting.board(p, town::getBoard, "town set board", self));
 
 			page.button(LanguageUtil.t("town.invite", "<green>✉ Invite Players"), PermissionUtil.canAny(player, "town.invite.add", "town.invite.sent"), (p, v) -> invites(p, town, self));
@@ -203,7 +203,11 @@ public final class TownMenu {
 				"town.set.plottax", "town.set.shoptax", "town.set.embassytax", "town.set.plotprice", "town.set.shopprice", "town.set.embassyprice",
 				"town.set.spawncost", "town.set.taxpercentcap", "town.set.mapcolor", "town.set.homeblock", "town.set.spawn", "town.set.outpost"), (p, v) -> settings(p, town, self));
 
-			page.button(LanguageUtil.t("town.outposts", "➜ Spawn at Outpost"), SpawnUtil.canSpawnAtOutposts(player, town) && PermissionUtil.can(player, "town.outpost.list"), (p, v) -> outposts(p, town, self));
+			Component outpostsLabel = LanguageUtil.t("town.outposts", "➜ Spawn at Outpost");
+			if (town.hasOutpostSpawn() && PermissionUtil.can(player, "town.outpost.list"))
+				page.buttonUnless(SpawnUtil.reasonNotToSpawnAtOutposts(player, town), outpostsLabel, null, (p, v) -> outposts(p, town, self));
+			else
+				page.button(outpostsLabel, false, (p, v) -> {});
 			page.button(LanguageUtil.t("town.jail", "⛓ Jail"), PermissionUtil.canAny(player, "town.jail", "town.unjail", "town.jail.list", "town.set.primaryjail"),
 				(p, v) -> jail(p, town, self));
 
@@ -255,7 +259,7 @@ public final class TownMenu {
 					.confirm(LanguageUtil.t("town.reclaim.confirm", "Reclaim <name> and become its mayor?", "name", town.getName()))
 					.check(() -> !town.isRuined()).ok(LanguageUtil.t("town.reclaim.ok", "The town is yours again.")).back(self).run(p));
 		} else {
-			page.button(TextUtil.spawnAt(town), SpawnUtil.canSpawn(player, town), (p, v) -> Action.of("town spawn " + town.getName() + " -ignore").confirm(EconomyUtil.spawnQuestion(p, town)).spawn().back(self).run(p));
+			page.buttonUnless(SpawnUtil.reasonNotToSpawn(player, town), TextUtil.spawnAt(town), null, (p, v) -> Action.of("town spawn " + town.getName() + " -ignore").confirm(EconomyUtil.spawnQuestion(p, town)).spawn().back(self).run(p));
 			// /t baltop <town>: refused while the player's own town is ruined.
 			Town myTown = res.getTownOrNull();
 			page.button(LanguageUtil.t("bank.baltop", "$ Richest members"), EconomyUtil.eco() && (myTown == null || !myTown.isRuined()),
@@ -738,7 +742,8 @@ public final class TownMenu {
 
 	private static void outposts(Player player, Town town, Runnable back) {
 		List<PickerOptions.Option> options = new ArrayList<>();
-		TownUtil.outposts(town).forEach((number, label) -> options.add(new PickerOptions.Option(String.valueOf(number), Component.text(label), null)));
+		TownUtil.outposts(town).forEach((number, label) -> options.add(new PickerOptions.Option(String.valueOf(number), Component.text(label), null,
+			SpawnUtil.reasonNotToSpawnAtOutpost(player, town, number))));
 		ScreenFactory.pick(LanguageUtil.t("town.outposts.title", "Spawn at Outpost"), LanguageUtil.t("town.outposts.hint", "<gray>Click one to spawn there."),
 			options, 0, null, back, (p, number) -> Action.of("town outpost -ignore " + number).confirm(EconomyUtil.spawnQuestion(p, town)).spawn().back(back).run(p)).open(player);
 	}

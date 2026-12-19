@@ -132,7 +132,7 @@ public final class NationMenu {
 
 		if (own) {
 			// Fixed layout, two per row: buttons the player can't use are greyed out rather than removed.
-			page.button(TextUtil.spawnAt(nation), SpawnUtil.canSpawn(player, nation), (p, v) -> Action.of("nation spawn").spawn().back(self).run(p));
+			page.buttonUnless(SpawnUtil.reasonNotToSpawn(player, nation), TextUtil.spawnAt(nation), null, (p, v) -> Action.of("nation spawn").spawn().back(self).run(p));
 			page.button(LanguageUtil.t("nation.board", "✎ Change Board"), PermissionUtil.can(player, "nation.set.board"), (p, v) -> Setting.board(p, nation::getBoard, "nation set board", self));
 
 			page.button(LanguageUtil.t("nation.invite", "<green>✉ Invite Towns"), PermissionUtil.canAny(player, "nation.invite.add", "nation.invite.sent"), (p, v) -> invites(p, nation, self));
@@ -146,7 +146,7 @@ public final class NationMenu {
 			page.button(LanguageUtil.t("nation.settings", "⚙ Settings"), PermissionUtil.canAny(player, "nation.set.name", "nation.set.tag", "nation.set.taxes", "nation.set.conqueredtax",
 				"nation.set.spawncost", "nation.set.taxpercentcap", "nation.set.mapcolor", "nation.set.capital", "nation.set.spawn"), (p, v) -> settings(p, nation, self));
 
-			page.button(LanguageUtil.t("town.outposts", "➜ Spawn at Outpost"), nation.getTowns().stream().anyMatch(town -> SpawnUtil.canSpawnAtNationOutposts(player, town)) && PermissionUtil.can(player, "nation.outpost.listall"),
+			page.button(LanguageUtil.t("town.outposts", "➜ Spawn at Outpost"), nation.getTowns().stream().anyMatch(Town::hasOutpostSpawn) && PermissionUtil.can(player, "nation.outpost.listall"),
 				(p, v) -> outposts(p, nation, self));
 			page.button(LanguageUtil.t("nation.merge", "<green>⚭ Merge other nation in"), PermissionUtil.can(player, "nation.merge"), (p, v) -> ScreenFactory.pick(LanguageUtil.t("nation.merge.title", "Merge other nation in"),
 				LanguageUtil.t("nation.merge.hint", "<gray>The other nation's leader has to accept."), PickerOptions.nationOptions(n -> !n.equals(nation)), 0, null, self,
@@ -176,7 +176,7 @@ public final class NationMenu {
 					.check(() -> !TownyUniverse.getInstance().hasNation(nation.getUUID())).ok(LanguageUtil.t("nation.delete.ok", "<name> has been disbanded.", "name", nation.getName()))
 					.back(self).then(() -> Hub.open(p)).run(p));
 		} else {
-			page.button(TextUtil.spawnAt(nation), SpawnUtil.canSpawn(player, nation), (p, v) -> Action.of("nation spawn " + nation.getName() + " -ignore").confirm(EconomyUtil.spawnQuestion(p, nation)).spawn().back(self).run(p));
+			page.buttonUnless(SpawnUtil.reasonNotToSpawn(player, nation), TextUtil.spawnAt(nation), null, (p, v) -> Action.of("nation spawn " + nation.getName() + " -ignore").confirm(EconomyUtil.spawnQuestion(p, nation)).spawn().back(self).run(p));
 			page.button(LanguageUtil.t("bank.baltop", "$ Richest members"), EconomyUtil.eco() && PermissionUtil.can(player, "nation.baltop"),
 				(p, v) -> TownMenu.baltop(p, nation.getName(), nation::getResidents, self));
 			if (myTown != null && res.isMayor() && !myTown.hasNation() && nation.isOpen() && PermissionUtil.can(player, "nation.join"))
@@ -368,17 +368,17 @@ public final class NationMenu {
 		return town == null ? null : EconomyUtil.spawnQuestion(player, town);
 	}
 
-	/** Every outpost in the nation the player can spawn at; click one to travel there. */
+	/** Every outpost of every town in the nation; click one to travel there. */
 	private static void outposts(Player player, Nation nation, Runnable back) {
 		if (!PermissionUtil.can(player, "nation.outpost.listall")) {
 			ScreenFactory.noPermission(back).open(player);
 			return;
 		}
 		List<PickerOptions.Option> options = new ArrayList<>();
-		for (Town town : nation.getTowns().stream().sorted(java.util.Comparator.comparing(Town::getName, String.CASE_INSENSITIVE_ORDER))
-			.filter(town -> SpawnUtil.canSpawnAtNationOutposts(player, town)).toList())
+		for (Town town : nation.getTowns().stream().sorted(java.util.Comparator.comparing(Town::getName, String.CASE_INSENSITIVE_ORDER)).toList())
 			TownUtil.outposts(town).forEach((number, label) -> options.add(new PickerOptions.Option(town.getName() + " " + number,
-				LanguageUtil.t("nation.outposts.line", "<town>: <outpost>", "town", town.getName(), "outpost", label), null)));
+				LanguageUtil.t("nation.outposts.line", "<town>: <outpost>", "town", town.getName(), "outpost", label), null,
+				SpawnUtil.reasonNotToSpawnAtNationOutpost(player, town, number))));
 		ScreenFactory.pick(LanguageUtil.t("nation.outposts.title", "<gold><name>: town outposts", "name", nation.getName()),
 			options.isEmpty() ? LanguageUtil.t("nation.outposts.none", "<gray>No town in the nation has an outpost.")
 				: LanguageUtil.t("nation.outposts.hint", "<gray>Click one to travel there."),

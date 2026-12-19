@@ -12,17 +12,16 @@ import com.goosewaremc.guifortowny.utils.LanguageUtil;
 import com.goosewaremc.guifortowny.utils.ResidentUtil;
 import com.goosewaremc.guifortowny.utils.NationUtil;
 import com.goosewaremc.guifortowny.gui.screentracker.ScreenTracker;
+import com.goosewaremc.guifortowny.utils.TextUtil;
 import com.goosewaremc.guifortowny.utils.TownUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickCallback;
 import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.text.event.HoverEvent;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 
 /**
@@ -57,6 +56,9 @@ public final class StatusLinks {
 	}
 
 	public static Component redirect(Component component, Player player, Runnable back) {
+		Component refused = reasonNotToSpawn(component, player);
+		if (refused != null)
+			return TextUtil.grey(component).hoverEvent(HoverEvent.showText(refused));
 		Component result = component;
 		ClickEvent click = component.clickEvent();
 		// A command click's text starts with "/". Checked this way rather than by the click's action, whose
@@ -67,37 +69,24 @@ public final class StatusLinks {
 				result = result.clickEvent(ClickEvent.callback(audience -> GUIForTowny.sync(player, target), OPTIONS));
 		}
 		if (!result.children().isEmpty())
-			result = result.children(withoutRefusedSpawns(result.children(), player).stream().map(child -> redirect(child, player, back)).toList());
+			result = result.children(result.children().stream().map(child -> redirect(child, player, back)).toList());
 		return result;
 	}
 
-	/** Leaves out the [Spawn] links Towny would refuse this player, each with the dash before it. */
-	private static List<Component> withoutRefusedSpawns(List<Component> parts, Player player) {
-		List<Component> kept = new ArrayList<>();
-		for (Component part : parts) {
-			if (!isRefusedSpawn(part, player)) {
-				kept.add(part);
-				continue;
-			}
-			if (!kept.isEmpty() && PlainTextComponentSerializer.plainText().serialize(kept.get(kept.size() - 1)).equals(" - "))
-				kept.remove(kept.size() - 1);
-		}
-		return kept;
-	}
-
-	private static boolean isRefusedSpawn(Component part, Player player) {
+	/** If the part is a [Spawn] link Towny would refuse this player: why. Otherwise null. */
+	private static @Nullable Component reasonNotToSpawn(Component part, Player player) {
 		ClickEvent click = part.clickEvent();
 		if (click == null || !(click.payload() instanceof ClickEvent.Payload.Text text))
-			return false;
+			return null;
 		String[] args = text.value().split(" ");
 		if (args.length < 3 || !args[1].equals("spawn"))
-			return false;
+			return null;
 		Government place = switch (args[0]) {
 			case "/towny:town" -> TownUtil.town(args[2]);
 			case "/towny:nation" -> NationUtil.nation(args[2]);
 			default -> null;
 		};
-		return place != null && !SpawnUtil.canSpawn(player, place);
+		return place == null ? null : SpawnUtil.reasonNotToSpawn(player, place);
 	}
 
 	/** The GUI screen matching a Towny command, or null to leave the command as it is. */

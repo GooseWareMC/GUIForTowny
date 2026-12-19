@@ -20,7 +20,12 @@ import java.util.function.Predicate;
 /** The choices shown by {@link ScreenFactory#pick}, and ready-made lists of them. */
 public final class PickerOptions {
 
-	public record Option(String id, Component label, @Nullable Component tooltip) {
+	/** One choice. If there's a reason it can't be picked, it's greyed out with that as its tooltip. */
+	public record Option(String id, Component label, @Nullable Component tooltip, @Nullable Component reasonNotToPick) {
+		public Option(String id, Component label, @Nullable Component tooltip) {
+			this(id, label, tooltip, null);
+		}
+
 		public static Option of(String id) {
 			return new Option(id, Component.text(id), null);
 		}
